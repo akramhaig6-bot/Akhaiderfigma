@@ -1,0 +1,2178 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Ak-TeleHup — محرر تصميم الواجهات التفاعلي (Mini-Figma UI Builder)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans Arabic"', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+      font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      background: #f1f5f9; color: #0f172a;
+    }
+    .canvas-grid {
+      background-color: #e9eef5;
+      background-image: radial-gradient(#cbd5e1 1.15px, transparent 1.15px);
+      background-size: 20px 20px;
+    }
+    .touch-none-el { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+
+    /* Custom range sliders comfortable on mobile thumbs */
+    input[type="range"].figma-slider {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: transparent; cursor: pointer;
+    }
+    input[type="range"].figma-slider::-webkit-slider-runnable-track {
+      height: 5px; background: #e2e8f0; border-radius: 999px;
+    }
+    input[type="range"].figma-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -6.5px;
+      border-radius: 999px; background: #0284c7; border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+    }
+    input[type="range"].figma-slider::-moz-range-track {
+      height: 5px; background: #e2e8f0; border-radius: 999px;
+    }
+    input[type="range"].figma-slider::-moz-range-thumb {
+      width: 18px; height: 18px; border-radius: 999px; background: #0284c7; border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+    }
+
+    /* Selection outline & handles */
+    .builder-node {
+      position: relative;
+      cursor: grab;
+      transition: box-shadow 0.12s ease, outline-color 0.12s ease;
+    }
+    .builder-node:active { cursor: grabbing; }
+    .builder-node.is-selected {
+      outline: 2px solid #0284c7;
+      outline-offset: 2px;
+      z-index: 30 !important;
+    }
+    .builder-node:not(.is-selected):hover {
+      outline: 1.5px dashed #38bdf8;
+      outline-offset: 1px;
+    }
+    .builder-node.is-drop-before::before {
+      content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px;
+      background: #0284c7; border-radius: 99px; pointer-events: none;
+    }
+    .builder-node.is-drop-after::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 3px;
+      background: #0284c7; border-radius: 99px; pointer-events: none;
+    }
+    .resize-handle {
+      position: absolute; bottom: -7px; left: -7px; width: 18px; height: 18px;
+      background: #0284c7; border: 2.5px solid #ffffff; border-radius: 999px;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4); cursor: nesw-resize; z-index: 50;
+      touch-action: none;
+    }
+    .resize-handle::after {
+      content: ""; position: absolute; inset: -8px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .ui-spinner {
+      width: 14px; height: 14px; border: 2px solid currentColor; border-top-color: transparent;
+      border-radius: 999px; display: inline-block; animation: spin 0.7s linear infinite; flex-shrink: 0;
+    }
+
+    /* Mobile bottom sheet transitions */
+    .mobile-sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 60;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    .mobile-sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    .mobile-sheet {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 65;
+      max-height: 78vh; background: #ffffff; border-radius: 20px 20px 0 0;
+      box-shadow: 0 -10px 35px rgba(15, 23, 42, 0.18);
+      transform: translateY(105%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex; flex-direction: column;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .mobile-sheet.open { transform: translateY(0); }
+
+    /* Toast */
+    #toast {
+      position: fixed; left: 50%; transform: translateX(-50%) translateY(20px);
+      bottom: 84px; z-index: 120; opacity: 0; pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (min-width: 1024px) {
+      #toast { bottom: 24px; }
+    }
+
+    /* Preview State visual effects */
+    .state-hover { filter: brightness(0.94); transform: translateY(-1px); }
+    .state-active { filter: brightness(0.88); transform: scale(0.97); }
+    .state-disabled { opacity: 0.45 !important; cursor: not-allowed !important; filter: grayscale(0.25); }
+    .state-loading { opacity: 0.88 !important; cursor: wait !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="flex flex-col h-full">
+
+  <!-- ===================== TOP TOOLBAR ===================== -->
+  <header class="h-14 shrink-0 bg-white border-b border-slate-200 px-2.5 lg:px-4 flex items-center justify-between gap-2 z-40">
+    <!-- Brand -->
+    <div class="flex items-center gap-2 min-w-0 shrink-0">
+      <div class="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm shrink-0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/>
+        </svg>
+      </div>
+      <div class="min-w-0 hidden sm:block">
+        <div class="text-sm font-bold text-slate-900 leading-tight truncate">محرر واجهات Ak-TeleHup</div>
+        <div class="text-[11px] text-slate-500 leading-tight truncate">Mini-Figma Visual UI Builder</div>
+      </div>
+    </div>
+
+    <!-- Center: Frame Presets + Zoom + Layout Quick Mode -->
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+      <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0" role="group" aria-label="مقاس الشاشة">
+        <button data-frame-preset="mobile" class="preset-btn min-h-[34px] px-2.5 rounded-md text-xs font-semibold transition flex items-center gap-1 whitespace-nowrap" title="جوال 390×844">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+          <span class="hidden md:inline">جوال</span>
+          <span class="hidden xl:inline font-mono text-[10px] opacity-75">390×844</span>
+        </button>
+        <button data-frame-preset="tablet" class="preset-btn min-h-[34px] px-2.5 rounded-md text-xs font-semibold transition flex items-center gap-1 whitespace-nowrap" title="تابلت 768×1024">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+          <span class="hidden md:inline">تابلت</span>
+          <span class="hidden xl:inline font-mono text-[10px] opacity-75">768×1024</span>
+        </button>
+        <button data-frame-preset="desktop" class="preset-btn min-h-[34px] px-2.5 rounded-md text-xs font-semibold transition flex items-center gap-1 whitespace-nowrap" title="كمبيوتر 1280×800">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <span class="hidden md:inline">كمبيوتر</span>
+          <span class="hidden xl:inline font-mono text-[10px] opacity-75">1280×800</span>
+        </button>
+      </div>
+
+      <!-- Undo / Redo -->
+      <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0">
+        <button id="btnUndo" class="min-w-[34px] min-h-[34px] rounded-md flex items-center justify-center text-slate-700 hover:bg-white disabled:opacity-35 transition" title="تراجع (Ctrl+Z)" aria-label="تراجع">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        </button>
+        <button id="btnRedo" class="min-w-[34px] min-h-[34px] rounded-md flex items-center justify-center text-slate-700 hover:bg-white disabled:opacity-35 transition" title="إعادة (Ctrl+Shift+Z)" aria-label="إعادة">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+        </button>
+      </div>
+
+      <!-- Pan Tool & Zoom -->
+      <div class="hidden sm:flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0">
+        <button id="btnPanMode" class="min-w-[34px] min-h-[34px] rounded-md flex items-center justify-center text-slate-700 hover:bg-white transition" title="أداة تحريك اللوحة (Space)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+        </button>
+        <button id="btnZoomOut" class="min-w-[32px] min-h-[34px] rounded-md flex items-center justify-center text-slate-700 hover:bg-white font-bold" title="تصغير">−</button>
+        <button id="btnZoomReset" class="min-w-[50px] min-h-[34px] px-1 rounded-md text-[11px] font-mono font-semibold text-slate-800 hover:bg-white tabular-nums" title="ملاءمة للشاشة">100%</button>
+        <button id="btnZoomIn" class="min-w-[32px] min-h-[34px] rounded-md flex items-center justify-center text-slate-700 hover:bg-white font-bold" title="تكبير">+</button>
+      </div>
+    </div>
+
+    <!-- Right Actions: Save/Load/Export -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btnDocsDesktop" class="hidden lg:flex min-h-[36px] px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 items-center gap-1.5">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+        <span>التوثيق</span>
+      </button>
+      <button id="btnLoadJson" class="hidden md:flex min-h-[36px] px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 items-center gap-1" title="فتح مشروع JSON">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span class="hidden xl:inline">فتح JSON</span>
+      </button>
+      <button id="btnSaveJson" class="hidden md:flex min-h-[36px] px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold items-center gap-1" title="حفظ المشروع JSON">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        <span class="hidden xl:inline">حفظ JSON</span>
+      </button>
+      <button id="btnExportHtml" class="min-h-[36px] px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        <span class="hidden sm:inline">تصدير HTML</span>
+      </button>
+      <input id="fileLoadJson" type="file" accept=".json,application/json" class="hidden" />
+    </div>
+  </header>
+
+  <!-- ===================== MAIN WORKSPACE ===================== -->
+  <div class="flex-1 flex min-h-0 overflow-hidden relative">
+
+    <!-- LEFT SIDEBAR (Desktop): Library / Add / Layers -->
+    <aside class="hidden lg:flex w-[300px] xl:w-[320px] shrink-0 bg-white border-l border-slate-200 flex-col min-h-0 z-30">
+      <div class="grid grid-cols-3 border-b border-slate-200 shrink-0 bg-slate-50/70">
+        <button data-left-tab="project" class="left-tab-btn min-h-[44px] text-xs font-semibold border-b-2 transition">مكتبة مشروعي</button>
+        <button data-left-tab="add" class="left-tab-btn min-h-[44px] text-xs font-semibold border-b-2 transition">+ إضافة عنصر</button>
+        <button data-left-tab="layers" class="left-tab-btn min-h-[44px] text-xs font-semibold border-b-2 transition">الطبقات</button>
+      </div>
+      <div id="leftPanelBody" class="flex-1 overflow-y-auto thin-scroll p-3"></div>
+    </aside>
+
+    <!-- CENTER: INFINITE INTERACTIVE CANVAS -->
+    <main class="flex-1 relative overflow-hidden canvas-grid flex flex-col min-w-0">
+      <!-- Floating mobile zoom & fit pill -->
+      <div class="lg:hidden absolute top-2.5 left-2.5 z-30 flex items-center gap-1 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm p-1">
+        <button id="mBtnPan" class="min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center text-slate-700" aria-label="تحريك اللوحة">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+        </button>
+        <button id="mBtnZoomOut" class="min-w-[30px] min-h-[34px] rounded-lg text-sm font-bold text-slate-700">−</button>
+        <button id="mBtnZoomFit" class="min-w-[44px] min-h-[34px] rounded-lg text-[11px] font-mono font-semibold text-slate-800 tabular-nums">100%</button>
+        <button id="mBtnZoomIn" class="min-w-[30px] min-h-[34px] rounded-lg text-sm font-bold text-slate-700">+</button>
+      </div>
+
+      <!-- Floating Layout Mode Toggle (top-right inside canvas) -->
+      <div class="absolute top-2.5 right-2.5 z-30 flex items-center gap-1 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-sm p-1">
+        <button data-layout-mode="vertical" class="layout-mode-btn min-h-[32px] px-2 rounded-lg text-[11px] font-semibold transition" title="ترتيب عمودي تلقائي">عمودي</button>
+        <button data-layout-mode="horizontal" class="layout-mode-btn min-h-[32px] px-2 rounded-lg text-[11px] font-semibold transition" title="ترتيب أفقي تلقائي">أفقي</button>
+        <button data-layout-mode="free" class="layout-mode-btn min-h-[32px] px-2 rounded-lg text-[11px] font-semibold transition" title="سحب حر في أي مكان">حر</button>
+      </div>
+
+      <!-- Viewport with pointer pan/pinch -->
+      <div id="canvasViewport" class="flex-1 w-full h-full relative overflow-hidden cursor-default touch-none-el">
+        <div id="canvasWorld" class="absolute origin-top-left will-change-transform" style="transform: translate(0px, 0px) scale(1);">
+          <!-- Frame label bar -->
+          <div id="frameHeader" class="flex items-center justify-between mb-2 px-1 text-[11px] font-mono text-slate-600 select-none">
+            <span id="frameLabel" class="font-semibold text-slate-700">شاشة جوال — 390×844</span>
+            <span id="frameMeta" class="bg-white/90 border border-slate-200 rounded-md px-1.5 py-0.5 text-[10px]">Auto Vertical</span>
+          </div>
+          <!-- The editable Design Frame -->
+          <div id="designFrame" class="relative bg-slate-50 shadow-2xl border border-slate-300/80 overflow-hidden" style="width: 390px; min-height: 844px; border-radius: 24px; padding: 16px;">
+          </div>
+        </div>
+      </div>
+
+      <!-- Selected element quick floating action bar (touch friendly!) -->
+      <div id="floatingActions" class="hidden absolute bottom-[74px] lg:bottom-4 left-1/2 -translate-x-1/2 z-35 bg-slate-900 text-white rounded-2xl shadow-xl px-2 py-1.5 flex items-center gap-1 border border-slate-700">
+        <span id="floatingName" class="text-[11px] font-medium text-slate-200 px-2 max-w-[115px] truncate">عنصر</span>
+        <div class="w-px h-5 bg-slate-700"></div>
+        <button id="faMoveUp" class="min-w-[34px] min-h-[34px] rounded-lg hover:bg-slate-800 flex items-center justify-center" title="تحريك لأعلى / للأمام">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
+        </button>
+        <button id="faMoveDown" class="min-w-[34px] min-h-[34px] rounded-lg hover:bg-slate-800 flex items-center justify-center" title="تحريك لأسفل / للخلف">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <button id="faDuplicate" class="min-w-[34px] min-h-[34px] rounded-lg hover:bg-slate-800 flex items-center justify-center" title="تكرار العنصر">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button id="faEditMobile" class="lg:hidden min-h-[34px] px-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold">تعديل</button>
+        <button id="faDelete" class="min-w-[34px] min-h-[34px] rounded-lg hover:bg-rose-700 text-rose-300 hover:text-white flex items-center justify-center" title="حذف">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR (Desktop): Figma-Style Inspector Panel -->
+    <aside class="hidden lg:flex w-[310px] xl:w-[335px] shrink-0 bg-white border-r border-slate-200 flex-col min-h-0 z-30">
+      <div class="h-[44px] px-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70 shrink-0">
+        <span class="text-xs font-bold text-slate-900">لوحة التعديل (Inspector)</span>
+        <span id="inspectorBadge" class="text-[10px] font-mono bg-slate-200/70 text-slate-700 px-2 py-0.5 rounded-md">الإطار</span>
+      </div>
+      <div id="rightPanelBody" class="flex-1 overflow-y-auto thin-scroll p-3.5"></div>
+    </aside>
+  </div>
+
+  <!-- ===================== MOBILE BOTTOM DOCK ===================== -->
+  <nav class="lg:hidden shrink-0 h-[64px] bg-white border-t border-slate-200 grid grid-cols-5 items-center z-40 px-1" style="padding-bottom: env(safe-area-inset-bottom, 0px);" aria-label="أدوات المحرر للجوال">
+    <button data-mobile-sheet="project" class="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-slate-700 active:bg-slate-100">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span class="text-[10px] font-semibold">مشروعي</span>
+    </button>
+    <button data-mobile-sheet="add" class="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-sky-700 active:bg-sky-50">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      <span class="text-[10px] font-semibold">إضافة</span>
+    </button>
+    <button data-mobile-sheet="inspector" class="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-slate-700 active:bg-slate-100">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      <span class="text-[10px] font-semibold">التعديل</span>
+    </button>
+    <button data-mobile-sheet="layers" class="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-slate-700 active:bg-slate-100">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      <span class="text-[10px] font-semibold">الطبقات</span>
+    </button>
+    <button data-mobile-sheet="docs" class="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-slate-700 active:bg-slate-100">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+      <span class="text-[10px] font-semibold">التوثيق</span>
+    </button>
+  </nav>
+
+  <!-- ===================== MOBILE BOTTOM SHEET ===================== -->
+  <div id="mobileBackdrop" class="mobile-sheet-backdrop"></div>
+  <div id="mobileSheet" class="mobile-sheet" role="dialog" aria-modal="true">
+    <div class="pt-2.5 pb-2 px-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-1 rounded-full bg-slate-300 absolute top-2 left-1/2 -translate-x-1/2"></div>
+        <h3 id="mobileSheetTitle" class="text-sm font-bold text-slate-900 mt-1.5">لوحة</h3>
+      </div>
+      <div class="flex items-center gap-1 mt-1.5">
+        <button id="mQuickSave" class="hidden min-h-[34px] px-2.5 rounded-lg bg-slate-900 text-white text-[11px] font-semibold">حفظ JSON</button>
+        <button id="mQuickLoad" class="hidden min-h-[34px] px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-800 text-[11px] font-semibold">فتح JSON</button>
+        <button id="mobileSheetClose" class="min-w-[36px] min-h-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center" aria-label="إغلاق">✕</button>
+      </div>
+    </div>
+    <div id="mobileSheetBody" class="flex-1 overflow-y-auto thin-scroll p-3.5"></div>
+  </div>
+
+  <!-- ===================== DOCS / SPEC SHEET MODAL (Desktop & Triggered) ===================== -->
+  <div id="docsModal" class="hidden fixed inset-0 z-80 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 lg:p-6">
+    <div class="bg-white w-full max-w-6xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50 shrink-0">
+        <div>
+          <h2 class="text-sm lg:text-base font-bold text-slate-900">جدول المواصفات التلقائي (UI/UX Spec Sheet)</h2>
+          <p class="text-[11px] text-slate-500">يتحدث تلقائياً بكل تعديل على العناصر والألوان والأبعاد وتباين WCAG وحالات التفاعل</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btnCopyDocsMd" class="min-h-[38px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">نسخ Markdown</button>
+          <button id="btnDownloadDocsHtml" class="min-h-[38px] px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">تنزيل التقرير HTML</button>
+          <button id="btnCloseDocs" class="min-w-[38px] min-h-[38px] rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold">✕</button>
+        </div>
+      </div>
+      <div id="docsModalBody" class="flex-1 overflow-auto thin-scroll p-4"></div>
+    </div>
+  </div>
+
+  <!-- ===================== EXPORT HTML / TAILWIND MODAL ===================== -->
+  <div id="exportModal" class="hidden fixed inset-0 z-80 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 lg:p-6">
+    <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50 shrink-0">
+        <div>
+          <h2 class="text-sm lg:text-base font-bold text-slate-900">تصدير كود نظيف (HTML + Tailwind CSS)</h2>
+          <p class="text-[11px] text-slate-500">جاهز للنسخ أو الفتح المباشر في Figma عبر إضافة <span class="font-mono font-semibold text-sky-700">html.to.design</span></p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btnModalSaveJson" class="min-h-[36px] px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800">حفظ JSON</button>
+          <button id="btnModalLoadJson" class="min-h-[36px] px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800">فتح JSON</button>
+          <button id="btnCloseExport" class="min-w-[36px] min-h-[36px] rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold">✕</button>
+        </div>
+      </div>
+      <div class="p-4 flex-1 flex flex-col min-h-0 gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-900">
+          <span>يتضمن الكود مقاسات الإطار الحالي وخطوط <span class="font-mono">IBM Plex Sans Arabic</span> وأيقونات SVG المضمنة بدون أي شريط أدوات من المحرر.</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="btnCopyExport" class="min-h-[38px] px-3.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold">نسخ الكود</button>
+            <button id="btnDownloadExport" class="min-h-[38px] px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">تنزيل .html</button>
+          </div>
+        </div>
+        <textarea id="exportCodeArea" readonly dir="ltr" class="flex-1 min-h-[260px] w-full font-mono text-[11.5px] leading-relaxed bg-slate-950 text-emerald-300 rounded-xl p-4 border border-slate-800 outline-none resize-none"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg border border-slate-700 whitespace-nowrap"></div>
+
+  <!-- ===================== APPLICATION SCRIPT ===================== -->
+  <script>
+  (() => {
+    'use strict';
+
+    /* -------------------- ICON SET (Inline Lucide-style SVGs) -------------------- */
+    const ICONS = {
+      none: { label: 'بدون', svg: '' },
+      plus: { label: 'إضافة', svg: '<path d="M12 5v14M5 12h14"/>' },
+      search: { label: 'بحث', svg: '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/>' },
+      zap: { label: 'طاقة', svg: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' },
+      shield: { label: 'حماية', svg: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
+      check: { label: 'صح', svg: '<polyline points="20 6 9 17 4 12"/>' },
+      warning: { label: 'تحذير', svg: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>' },
+      download: { label: 'تنزيل', svg: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>' },
+      upload: { label: 'رفع', svg: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>' },
+      refresh: { label: 'تحديث', svg: '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>' },
+      send: { label: 'إرسال', svg: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>' },
+      users: { label: 'حسابات', svg: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
+      server: { label: 'خادم', svg: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/>' },
+      lock: { label: 'قفل', svg: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' },
+      settings: { label: 'إعدادات', svg: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' },
+      sparkles: { label: 'ذكاء', svg: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/>' },
+      eye: { label: 'معاينة', svg: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' },
+      bell: { label: 'تنبيه', svg: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>' },
+      phone: { label: 'هاتف', svg: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/>' },
+      globe: { label: 'شبكة', svg: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>' },
+      chart: { label: 'تحليل', svg: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>' },
+      power: { label: 'إيقاف', svg: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>' },
+      copy: { label: 'نسخ', svg: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>' },
+      trash: { label: 'حذف', svg: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>' },
+      bot: { label: 'بوت', svg: '<rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/>' },
+      layers: { label: 'طبقات', svg: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>' },
+    };
+
+    const SWATCHES = ['#0284c7', '#0f172a', '#059669', '#be123c', '#b45309', '#f0f9ff', '#f8fafc', '#ffffff', '#e2e8f0', '#64748b'];
+
+    const FRAME_PRESETS = {
+      mobile:  { id: 'mobile',  label: 'شاشة جوال',  width: 390,  height: 844,  radius: 24 },
+      tablet:  { id: 'tablet',  label: 'تابلت',      width: 768,  height: 1024, radius: 18 },
+      desktop: { id: 'desktop', label: 'كمبيوتر',    width: 1280, height: 800,  radius: 14 },
+    };
+
+    const SHADOW_MAP = {
+      none: 'none',
+      sm: '0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04)',
+      md: '0 6px 18px rgba(15, 23, 42, 0.11), 0 2px 5px rgba(15, 23, 42, 0.06)',
+      lg: '0 18px 38px rgba(15, 23, 42, 0.18), 0 6px 12px rgba(15, 23, 42, 0.09)',
+    };
+
+    const STORAGE_KEY = 'ak_telehup_mini_figma_v1';
+
+    /* -------------------- REAL EXTRACTED COMPONENTS FROM AK-TELEHUP -------------------- */
+    const PROJECT_ASSETS = [
+      // Real Buttons extracted from src/components/*
+      {
+        cat: 'buttons', catLabel: 'الأزرار الفعلية من المشروع',
+        source: 'WarmerAndScraperView.tsx',
+        name: 'إضافة حساب من الخزينة',
+        preset: { type: 'button', text: 'إضافة حساب من الخزينة', icon: 'plus', bg: '#0284c7', color: '#ffffff', borderColor: '#0284c7', borderWidth: 0, radius: 8, padX: 16, padY: 11, fontSize: 13, fontWeight: 600, shadow: 'sm', widthMode: 'full', width: 320, height: 44 }
+      },
+      {
+        cat: 'buttons', source: 'TopCommandBar.tsx',
+        name: 'إيقاف طارئ شامل (Kill-Switch)',
+        preset: { type: 'button', text: 'إيقاف طارئ شامل', icon: 'power', bg: '#be123c', color: '#ffffff', borderColor: '#9f1239', borderWidth: 1, radius: 8, padX: 14, padY: 10, fontSize: 12, fontWeight: 700, shadow: 'sm', widthMode: 'auto', width: 170, height: 40 }
+      },
+      {
+        cat: 'buttons', source: 'SmsRegistrationPanel.tsx',
+        name: 'فحص الرصيد',
+        preset: { type: 'button', text: 'فحص الرصيد', icon: 'refresh', bg: '#ffffff', color: '#1e293b', borderColor: '#e2e8f0', borderWidth: 1, radius: 8, padX: 14, padY: 10, fontSize: 12, fontWeight: 600, shadow: 'none', widthMode: 'auto', width: 140, height: 42 }
+      },
+      {
+        cat: 'buttons', source: 'ProxyPoolCheckerPanel.tsx',
+        name: 'تصدير الفريدة فقط',
+        preset: { type: 'button', text: 'تصدير الفريدة فقط', icon: 'download', bg: '#0f172a', color: '#ffffff', borderColor: '#0f172a', borderWidth: 0, radius: 8, padX: 14, padY: 9, fontSize: 12, fontWeight: 600, shadow: 'sm', widthMode: 'auto', width: 175, height: 38 }
+      },
+      {
+        cat: 'buttons', source: 'ProxyPoolCheckerPanel.tsx',
+        name: 'حفظ كل الفريدة بالخزنة',
+        preset: { type: 'button', text: 'حفظ كل الفريدة بالخزنة', icon: 'check', bg: '#f0f9ff', color: '#0c4a6e', borderColor: '#7dd3fc', borderWidth: 1, radius: 8, padX: 14, padY: 9, fontSize: 12, fontWeight: 600, shadow: 'none', widthMode: 'auto', width: 190, height: 38 }
+      },
+      {
+        cat: 'buttons', source: 'AccountConverterBotsPanel.tsx',
+        name: 'تحقق وربط البوت',
+        preset: { type: 'button', text: 'تحقق وربط البوت', icon: 'bot', bg: '#0f172a', color: '#ffffff', borderColor: '#0f172a', borderWidth: 0, radius: 8, padX: 20, padY: 10, fontSize: 12, fontWeight: 600, shadow: 'sm', widthMode: 'auto', width: 170, height: 42 }
+      },
+      {
+        cat: 'buttons', source: 'AccountConverterBotsPanel.tsx',
+        name: 'تشفير وتنزيل النسخة الاحتياطية',
+        preset: { type: 'button', text: 'تشفير وتنزيل النسخة الاحتياطية', icon: 'lock', bg: '#0f172a', color: '#ffffff', borderColor: '#0f172a', borderWidth: 0, radius: 8, padX: 16, padY: 9, fontSize: 12, fontWeight: 600, shadow: 'sm', widthMode: 'full', width: 320, height: 40 }
+      },
+      {
+        cat: 'buttons', source: 'AccountCardDrawer.tsx',
+        name: 'إعادة توثيق (12 دقيقة)',
+        preset: { type: 'button', text: 'إعادة توثيق (12 دقيقة)', icon: 'shield', bg: '#ffffff', color: '#1e293b', borderColor: '#e2e8f0', borderWidth: 1, radius: 8, padX: 12, padY: 8, fontSize: 12, fontWeight: 600, shadow: 'none', widthMode: 'auto', width: 185, height: 36 }
+      },
+      {
+        cat: 'buttons', source: 'AccountCardDrawer.tsx',
+        name: 'تأكيد الإرسال (تحذير)',
+        preset: { type: 'button', text: 'تأكيد الإرسال', icon: 'send', bg: '#92400e', color: '#ffffff', borderColor: '#78350f', borderWidth: 0, radius: 8, padX: 16, padY: 7, fontSize: 12, fontWeight: 600, shadow: 'none', widthMode: 'auto', width: 145, height: 34 }
+      },
+      {
+        cat: 'buttons', source: 'OutreachInboxView.tsx',
+        name: 'جاري الإطلاق (Loading)',
+        preset: { type: 'button', text: 'جاري الإطلاق...', icon: 'zap', bg: '#0ea5e9', color: '#020617', borderColor: '#0284c7', borderWidth: 0, radius: 8, padX: 16, padY: 9, fontSize: 12, fontWeight: 700, shadow: 'sm', widthMode: 'auto', width: 170, height: 40, previewState: 'loading' }
+      },
+      {
+        cat: 'buttons', source: 'SystemSettingsPanel.tsx',
+        name: 'فحص تحديثات العميل',
+        preset: { type: 'button', text: 'فحص تحديثات العميل', icon: 'refresh', bg: '#ffffff', color: '#1e293b', borderColor: '#e2e8f0', borderWidth: 1, radius: 8, padX: 12, padY: 10, fontSize: 12, fontWeight: 500, shadow: 'none', widthMode: 'full', width: 280, height: 42 }
+      },
+      // Real Inputs extracted from src/components/*
+      {
+        cat: 'forms', catLabel: 'النماذج وحقول الإدخال الفعلية',
+        source: 'CommandCenterView.tsx',
+        name: 'بحث الحسابات والعمليات',
+        preset: { type: 'input', text: 'ابحث بالاسم أو الرقم أو الملاحظة...', subtitle: 'بحث سريع', icon: 'search', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 10, fontSize: 13, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 320, height: 44 }
+      },
+      {
+        cat: 'forms', source: 'OutreachInboxView.tsx',
+        name: 'حقل توليد Spintax عبر AI',
+        preset: { type: 'input', text: 'اكتب هدف الرسالة لتوليد Spintax...', subtitle: 'هدف الحملة', icon: 'sparkles', bg: '#f8fafc', color: '#0f172a', borderColor: '#bae6fd', borderWidth: 1, radius: 10, padX: 12, padY: 10, fontSize: 13, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 320, height: 44 }
+      },
+      {
+        cat: 'forms', source: 'InfrastructureView.tsx',
+        name: 'كلمة مرور التشفير (6+ أحرف)',
+        preset: { type: 'input', text: 'كلمة مرور التشفير (6+ أحرف)...', subtitle: 'مفتاح التشفير', icon: 'lock', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 10, fontSize: 13, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 320, height: 44 }
+      },
+      {
+        cat: 'forms', source: 'GrowthBoostView.tsx',
+        name: 'رابط القناة أو الدعوة',
+        preset: { type: 'input', text: '@channel_or_group أو رابط الدعوة', subtitle: 'الوجهة المستهدفة', icon: 'globe', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 10, fontSize: 13, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 320, height: 44 }
+      },
+      {
+        cat: 'forms', source: 'TopCommandBar.tsx',
+        name: 'محدد وضع سرعة التشغيل',
+        preset: { type: 'select', text: 'متوازن (موصى به)', subtitle: 'وضع سرعة التشغيل', options: 'آمن (بطيء وحذر),متوازن (موصى به),سريع (أقصى وتيرة)', icon: 'zap', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 9, fontSize: 13, fontWeight: 500, shadow: 'none', widthMode: 'full', width: 260, height: 44 }
+      },
+      {
+        cat: 'forms', source: 'OutreachInboxView.tsx',
+        name: 'ملاحظات CRM للمحادثة',
+        preset: { type: 'textarea', text: 'ملاحظات CRM الخاصة بهذه المحادثة...', subtitle: 'ملاحظات المشغّل', icon: 'none', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 10, fontSize: 13, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 320, height: 92 }
+      },
+      // Real Cards & Bars extracted from src/components/*
+      {
+        cat: 'cards', catLabel: 'البطاقات واللوحات الفعلية',
+        source: 'CommandCenterView.tsx',
+        name: 'بطاقة KPI: الحسابات النشطة',
+        preset: { type: 'kpi', text: '24', subtitle: 'الحسابات النشطة', meta: '+3 اليوم • جاهزة للتشغيل', icon: 'users', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 14, padX: 16, padY: 14, fontSize: 28, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 320, height: 104 }
+      },
+      {
+        cat: 'cards', source: 'AnalyticsView.tsx',
+        name: 'بطاقة KPI: إضافات اليوم الفعلية',
+        preset: { type: 'kpi', text: '148', subtitle: 'إضافات اليوم الفعلية', meta: 'SQLite • آخر تحديث الآن', icon: 'chart', bg: '#f0f9ff', color: '#0c4a6e', borderColor: '#bae6fd', borderWidth: 1, radius: 14, padX: 16, padY: 14, fontSize: 28, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 320, height: 104 }
+      },
+      {
+        cat: 'cards', source: 'CommandCenterView.tsx',
+        name: 'بطاقة: فحص DC1–DC5',
+        preset: { type: 'card', text: 'اتصال مستقر بمراكز DC1–DC5', subtitle: 'متوسط الاستجابة 64ms عبر TCP 443', meta: 'متصل', icon: 'server', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 14, padX: 16, padY: 14, fontSize: 14, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 340, height: 92 }
+      },
+      {
+        cat: 'cards', source: 'AccountCardDrawer.tsx',
+        name: 'بطاقة: حالة حساب تيليغرام',
+        preset: { type: 'card', text: 'حساب المبيعات الرئيسي (@sales_ak)', subtitle: 'Trust Score: 92 • SOCKS5 • بدون تقييد', meta: 'Active', icon: 'shield', bg: '#ffffff', color: '#0f172a', borderColor: '#d1fae5', borderWidth: 1, radius: 14, padX: 14, padY: 12, fontSize: 14, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 340, height: 90 }
+      },
+      {
+        cat: 'cards', source: 'AudienceLabView.tsx',
+        name: 'بطاقة: مصفاة 12 معيار فلترة',
+        preset: { type: 'card', text: 'مصفاة الفلاتر الدقيقة (12 معياراً)', subtitle: 'تصفية البوتات والخصوصية وآخر ظهور والهاتف', meta: 'Audience', icon: 'sparkles', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 14, padX: 14, padY: 14, fontSize: 14, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 340, height: 92 }
+      },
+      {
+        cat: 'cards', source: 'TopCommandBar.tsx',
+        name: 'شريط القيادة العلوي (Header)',
+        preset: { type: 'topbar', text: 'Ak-TeleHup • 12.1 نظرة عامة', subtitle: 'وضع الاستعداد • DC: 64ms', icon: 'layers', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 14, padX: 14, padY: 10, fontSize: 13, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 358, height: 56 }
+      },
+      {
+        cat: 'cards', source: 'MobileBottomNav.tsx',
+        name: 'شريط التنقل السفلي للهاتف',
+        preset: { type: 'bottomnav', text: 'المنسّق,الحسابات,الجمع,النمو,الوحدات', subtitle: 'MobileBottomNav', icon: 'layers', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 16, padX: 8, padY: 8, fontSize: 11, fontWeight: 600, shadow: 'md', widthMode: 'full', width: 358, height: 64 }
+      },
+    ];
+
+    /* -------------------- "+ إضافة عنصر جديد" PRIMITIVES -------------------- */
+    const ADD_PRIMITIVES = [
+      { group: 'الأزرار (Buttons)', items: [
+        { name: 'زر أساسي (Primary)', badge: 'Primary', preset: { type: 'button', text: 'إجراء أساسي', icon: 'zap', bg: '#0284c7', color: '#ffffff', borderColor: '#0284c7', borderWidth: 0, radius: 10, padX: 18, padY: 11, fontSize: 13, fontWeight: 600, shadow: 'sm', widthMode: 'auto', width: 160, height: 44 } },
+        { name: 'زر ثانوي (Secondary)', badge: 'Secondary', preset: { type: 'button', text: 'إجراء ثانوي', icon: 'none', bg: '#0f172a', color: '#ffffff', borderColor: '#0f172a', borderWidth: 0, radius: 10, padX: 18, padY: 11, fontSize: 13, fontWeight: 600, shadow: 'sm', widthMode: 'auto', width: 160, height: 44 } },
+        { name: 'زر محدد بإطار (Outline)', badge: 'Outline', preset: { type: 'button', text: 'زر بإطار', icon: 'settings', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1.5, radius: 10, padX: 16, padY: 10, fontSize: 13, fontWeight: 600, shadow: 'none', widthMode: 'auto', width: 150, height: 44 } },
+        { name: 'زر شفاف (Ghost)', badge: 'Ghost', preset: { type: 'button', text: 'إلغاء / شفاف', icon: 'none', bg: 'transparent', color: '#0284c7', borderColor: 'transparent', borderWidth: 0, radius: 10, padX: 14, padY: 10, fontSize: 13, fontWeight: 600, shadow: 'none', widthMode: 'auto', width: 140, height: 42 } },
+        { name: 'زر أيقونة (Icon Button)', badge: 'Icon', preset: { type: 'iconbtn', text: 'إشعارات', icon: 'bell', bg: '#f0f9ff', color: '#0284c7', borderColor: '#bae6fd', borderWidth: 1, radius: 12, padX: 12, padY: 12, fontSize: 12, fontWeight: 600, shadow: 'none', widthMode: 'fixed', width: 46, height: 46 } },
+        { name: 'زر خطر (Danger)', badge: 'Danger', preset: { type: 'button', text: 'حذف / إيقاف', icon: 'trash', bg: '#be123c', color: '#ffffff', borderColor: '#9f1239', borderWidth: 0, radius: 10, padX: 16, padY: 10, fontSize: 13, fontWeight: 600, shadow: 'sm', widthMode: 'auto', width: 155, height: 44 } },
+      ]},
+      { group: 'النصوص والعناوين (Typography)', items: [
+        { name: 'عنوان رئيسي (Heading)', badge: 'H1', preset: { type: 'heading', text: 'مركز القيادة والعمليات الفعلية', icon: 'none', bg: 'transparent', color: '#0f172a', borderColor: 'transparent', borderWidth: 0, radius: 6, padX: 4, padY: 4, fontSize: 22, fontWeight: 700, shadow: 'none', widthMode: 'full', width: 320, height: 42, align: 'right' } },
+        { name: 'عنوان فرعي (Subheading)', badge: 'H3', preset: { type: 'subheading', text: 'ملخص حالة الحسابات والمهام', icon: 'none', bg: 'transparent', color: '#334155', borderColor: 'transparent', borderWidth: 0, radius: 6, padX: 4, padY: 2, fontSize: 16, fontWeight: 600, shadow: 'none', widthMode: 'full', width: 320, height: 32, align: 'right' } },
+        { name: 'فقرة نصية (Paragraph)', badge: 'P', preset: { type: 'paragraph', text: 'يمكنك سحب هذا النص وتعديل لونه وحجمه ومحاذاته مباشرة من لوحة التعديل.', icon: 'none', bg: 'transparent', color: '#475569', borderColor: 'transparent', borderWidth: 0, radius: 6, padX: 4, padY: 4, fontSize: 13, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 320, height: 52, align: 'right' } },
+        { name: 'شارة حالة (Badge)', badge: 'Tag', preset: { type: 'badge', text: 'متصل • Active', icon: 'check', bg: '#d1fae5', color: '#065f46', borderColor: '#6ee7b7', borderWidth: 1, radius: 99, padX: 12, padY: 5, fontSize: 11, fontWeight: 600, shadow: 'none', widthMode: 'auto', width: 120, height: 28 } },
+      ]},
+      { group: 'حقول الإدخال والقوائم (Inputs)', items: [
+        { name: 'حقل نص (Text Input)', badge: 'Input', preset: { type: 'input', text: 'أدخل القيمة هنا...', subtitle: 'عنوان الحقل', icon: 'none', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 10, fontSize: 13, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 300, height: 44 } },
+        { name: 'قائمة منسدلة (Dropdown)', badge: 'Select', preset: { type: 'select', text: 'الخيار الأول', subtitle: 'اختر من القائمة', options: 'الخيار الأول,الخيار الثاني,الخيار الثالث', icon: 'none', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 9, fontSize: 13, fontWeight: 500, shadow: 'none', widthMode: 'full', width: 300, height: 44 } },
+        { name: 'مربع نص متعدد الأسطر', badge: 'Textarea', preset: { type: 'textarea', text: 'اكتب وصفاً أو رسالة هنا...', subtitle: 'التفاصيل', icon: 'none', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 10, fontSize: 13, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 300, height: 90 } },
+        { name: 'مفتاح تبديل (Toggle)', badge: 'Switch', preset: { type: 'toggle', text: 'تفعيل الحماية التلقائية', subtitle: 'مفعل حالياً', icon: 'shield', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 12, padX: 14, padY: 10, fontSize: 13, fontWeight: 600, shadow: 'none', widthMode: 'full', width: 300, height: 48, checked: true } },
+      ]},
+      { group: 'البطاقات والحاويات والصور (Layout)', items: [
+        { name: 'بطاقة محتوى (Card)', badge: 'Card', preset: { type: 'card', text: 'عنوان البطاقة', subtitle: 'وصف مختصر يوضح الغرض من هذه البطاقة داخل الشاشة.', meta: 'جديد', icon: 'sparkles', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 14, padX: 16, padY: 14, fontSize: 14, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 320, height: 96 } },
+        { name: 'حاوية / إطار (Container)', badge: 'Box', preset: { type: 'container', text: 'حاوية مرنة (Container)', subtitle: 'اسحب أو خصّص ألوانها وحدودها ومسافاتها', icon: 'none', bg: '#f1f5f9', color: '#334155', borderColor: '#cbd5e1', borderWidth: 1, radius: 14, padX: 16, padY: 16, fontSize: 12, fontWeight: 600, shadow: 'none', widthMode: 'full', width: 320, height: 110 } },
+        { name: 'بطاقة مؤشر (KPI Card)', badge: 'KPI', preset: { type: 'kpi', text: '94%', subtitle: 'نسبة الجاهزية', meta: '+4% عن أمس', icon: 'check', bg: '#ffffff', color: '#059669', borderColor: '#d1fae5', borderWidth: 1, radius: 14, padX: 16, padY: 14, fontSize: 28, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 300, height: 102 } },
+        { name: 'صورة افتراضية (Image)', badge: 'IMG', preset: { type: 'image', text: 'معاينة صورة (Placeholder)', subtitle: '16:9', icon: 'none', bg: '#e0f2fe', color: '#0369a1', borderColor: '#bae6fd', borderWidth: 1, radius: 14, padX: 0, padY: 0, fontSize: 12, fontWeight: 600, shadow: 'none', widthMode: 'full', width: 320, height: 150 } },
+        { name: 'فاصل أفقي (Divider)', badge: 'Line', preset: { type: 'divider', text: '', icon: 'none', bg: '#e2e8f0', color: '#e2e8f0', borderColor: 'transparent', borderWidth: 0, radius: 99, padX: 0, padY: 0, fontSize: 12, fontWeight: 400, shadow: 'none', widthMode: 'full', width: 320, height: 2 } },
+      ]},
+    ];
+
+    /* -------------------- DEFAULT DEMO SCREEN (Real Ak-TeleHup layout) -------------------- */
+    let seq = 1;
+    function nextId() { return 'el-' + (Date.now().toString(36).slice(-4)) + '-' + (seq++); }
+
+    function makeNode(overrides, source = 'مخصص') {
+      return Object.assign({
+        id: nextId(),
+        name: overrides.text ? String(overrides.text).slice(0, 26) : (overrides.type || 'عنصر'),
+        source,
+        type: 'button',
+        text: 'عنصر جديد',
+        subtitle: '',
+        meta: '',
+        options: 'خيار 1,خيار 2,خيار 3',
+        icon: 'none',
+        bg: '#0284c7',
+        color: '#ffffff',
+        borderColor: '#e2e8f0',
+        borderWidth: 0,
+        opacity: 100,
+        radius: 10,
+        padX: 16,
+        padY: 10,
+        fontSize: 13,
+        fontWeight: 600,
+        align: 'right',
+        shadow: 'none',
+        widthMode: 'full', // auto | full | fixed
+        width: 320,
+        height: 44,
+        x: 20,
+        y: 20,
+        visible: true,
+        previewState: 'normal', // normal | hover | active | disabled | loading
+        checked: true,
+      }, overrides);
+    }
+
+    function createInitialState() {
+      const nodes = [
+        makeNode({ type: 'topbar', name: 'شريط القيادة العلوي', text: 'Ak-TeleHup • 12.1 نظرة عامة', subtitle: 'وضع الاستعداد • DC: 64ms', icon: 'layers', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 14, padX: 14, padY: 10, fontSize: 13, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 358, height: 56, x: 16, y: 16 }, 'TopCommandBar.tsx'),
+        makeNode({ type: 'heading', name: 'عنوان الشاشة', text: 'مركز القيادة والعمليات الفعلية', icon: 'none', bg: 'transparent', color: '#0f172a', borderColor: 'transparent', borderWidth: 0, radius: 6, padX: 2, padY: 2, fontSize: 20, fontWeight: 700, align: 'right', widthMode: 'full', width: 358, height: 36, x: 16, y: 84 }, 'CommandCenterView.tsx'),
+        makeNode({ type: 'kpi', name: 'مؤشر الحسابات النشطة', text: '24', subtitle: 'الحسابات النشطة في القاعدة', meta: '+3 اليوم • جاهزة', icon: 'users', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 14, padX: 16, padY: 14, fontSize: 28, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 358, height: 102, x: 16, y: 132 }, 'CommandCenterView.tsx'),
+        makeNode({ type: 'input', name: 'بحث سريع', text: 'ابحث بالاسم أو الرقم أو الملاحظة...', subtitle: 'تصفية الحسابات', icon: 'search', bg: '#ffffff', color: '#0f172a', borderColor: '#cbd5e1', borderWidth: 1, radius: 10, padX: 12, padY: 10, fontSize: 13, fontWeight: 400, widthMode: 'full', width: 358, height: 44, x: 16, y: 248 }, 'CommandCenterView.tsx'),
+        makeNode({ type: 'card', name: 'بطاقة حالة DC1–DC5', text: 'اتصال مستقر بمراكز DC1–DC5', subtitle: 'متوسط الاستجابة 64ms عبر المنفذ 443', meta: 'متصل', icon: 'server', bg: '#ffffff', color: '#0f172a', borderColor: '#bae6fd', borderWidth: 1, radius: 14, padX: 14, padY: 12, fontSize: 14, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 358, height: 88, x: 16, y: 306 }, 'CommandCenterView.tsx'),
+        makeNode({ type: 'button', name: 'زر إضافة حساب', text: 'إضافة حساب من الخزينة', icon: 'plus', bg: '#0284c7', color: '#ffffff', borderColor: '#0284c7', borderWidth: 0, radius: 10, padX: 16, padY: 11, fontSize: 13, fontWeight: 600, shadow: 'sm', widthMode: 'full', width: 358, height: 46, x: 16, y: 408 }, 'WarmerAndScraperView.tsx'),
+        makeNode({ type: 'button', name: 'زر فحص الرصيد', text: 'فحص الرصيد', icon: 'refresh', bg: '#ffffff', color: '#1e293b', borderColor: '#e2e8f0', borderWidth: 1, radius: 10, padX: 14, padY: 10, fontSize: 13, fontWeight: 600, shadow: 'none', widthMode: 'full', width: 358, height: 44, x: 16, y: 466 }, 'SmsRegistrationPanel.tsx'),
+        makeNode({ type: 'button', name: 'زر الإيقاف الطارئ', text: 'إيقاف طارئ شامل (Kill-Switch)', icon: 'power', bg: '#be123c', color: '#ffffff', borderColor: '#9f1239', borderWidth: 0, radius: 10, padX: 14, padY: 10, fontSize: 12, fontWeight: 700, shadow: 'sm', widthMode: 'full', width: 358, height: 44, x: 16, y: 522 }, 'TopCommandBar.tsx'),
+        makeNode({ type: 'bottomnav', name: 'شريط الهاتف السفلي', text: 'المنسّق,الحسابات,الجمع,النمو,الوحدات', subtitle: 'MobileBottomNav', icon: 'layers', bg: '#ffffff', color: '#0f172a', borderColor: '#e2e8f0', borderWidth: 1, radius: 16, padX: 8, padY: 8, fontSize: 11, fontWeight: 600, shadow: 'md', widthMode: 'full', width: 358, height: 64, x: 16, y: 584 }, 'MobileBottomNav.tsx'),
+      ];
+      return {
+        projectName: 'شاشة قيادة Ak-TeleHup',
+        framePreset: 'mobile',
+        frameBg: '#f8fafc',
+        framePadding: 16,
+        layoutMode: 'vertical', // vertical | horizontal | free
+        gap: 12,
+        frameAlign: 'stretch', // start | center | stretch | end
+        selectedId: nodes[5].id,
+        nodes,
+      };
+    }
+
+    /* -------------------- STATE & HISTORY -------------------- */
+    let state = loadFromLocalStorage() || createInitialState();
+    let history = [JSON.stringify(state)];
+    let historyIdx = 0;
+
+    let leftTab = 'project'; // project | add | layers
+    let assetFilter = '';
+    let activeMobileSheet = null;
+    let panMode = false;
+    let spacePressed = false;
+    let view = { x: 0, y: 0, scale: 1 };
+
+    function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+    function saveLocal() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    }
+
+    function loadFromLocalStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.nodes) && FRAME_PRESETS[parsed.framePreset]) return parsed;
+      } catch (_) {}
+      return null;
+    }
+
+    function pushHistory() {
+      const snap = JSON.stringify(state);
+      if (snap === history[historyIdx]) return;
+      history = history.slice(0, historyIdx + 1);
+      history.push(snap);
+      if (history.length > 50) history.shift();
+      historyIdx = history.length - 1;
+      saveLocal();
+      updateHistoryButtons();
+    }
+
+    function undo() {
+      if (historyIdx <= 0) return;
+      historyIdx--;
+      state = JSON.parse(history[historyIdx]);
+      saveLocal();
+      renderAll();
+      toast('تم التراجع');
+    }
+
+    function redo() {
+      if (historyIdx >= history.length - 1) return;
+      historyIdx++;
+      state = JSON.parse(history[historyIdx]);
+      saveLocal();
+      renderAll();
+      toast('تمت الإعادة');
+    }
+
+    function updateHistoryButtons() {
+      const u = document.getElementById('btnUndo');
+      const r = document.getElementById('btnRedo');
+      if (u) u.disabled = historyIdx <= 0;
+      if (r) r.disabled = historyIdx >= history.length - 1;
+    }
+
+    function getSelected() {
+      return state.nodes.find((n) => n.id === state.selectedId) || null;
+    }
+
+    /* -------------------- UTILITIES -------------------- */
+    function escapeHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function iconSvg(name, size = 16, stroke = 2) {
+      const entry = ICONS[name];
+      if (!entry || !entry.svg) return '';
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">${entry.svg}</svg>`;
+    }
+
+    function hexToRgb(hex) {
+      if (!hex || hex === 'transparent') return null;
+      const m = String(hex).trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+      if (!m) return null;
+      let h = m[1];
+      if (h.length === 3) h = h.split('').map(c => c + c).join('');
+      return { r: parseInt(h.slice(0,2),16), g: parseInt(h.slice(2,4),16), b: parseInt(h.slice(4,6),16) };
+    }
+
+    function luminance(rgb) {
+      const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * f(rgb.r) + 0.7152 * f(rgb.g) + 0.0722 * f(rgb.b);
+    }
+
+    function contrastRatio(fgHex, bgHex) {
+      const fg = hexToRgb(fgHex);
+      const bg = hexToRgb(bgHex === 'transparent' ? state.frameBg : bgHex);
+      if (!fg || !bg) return null;
+      const l1 = luminance(fg), l2 = luminance(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    function validPickerHex(val, fallback) {
+      return /^#[0-9a-f]{6}$/i.test(val) ? val : fallback;
+    }
+
+    let toastTimer = null;
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+    }
+
+    /* -------------------- NODE HTML RENDERER (Used in Canvas AND Export) -------------------- */
+    function buildNodeVisualStyles(n, isExport = false) {
+      const isFree = state.layoutMode === 'free';
+      const styles = [
+        `opacity:${(n.opacity ?? 100) / 100}`,
+        `border-radius:${n.radius ?? 10}px`,
+        `font-family:"IBM Plex Sans Arabic","Plus Jakarta Sans",system-ui,sans-serif`,
+      ];
+      if (!isExport && isFree) {
+        styles.push(`position:absolute`, `left:${n.x}px`, `top:${n.y}px`);
+        styles.push(`width:${n.widthMode === 'full' ? Math.max(80, FRAME_PRESETS[state.framePreset].width - state.framePadding * 2) : n.width}px`);
+      } else if (isExport && isFree) {
+        styles.push(`position:absolute`, `left:${n.x}px`, `top:${n.y}px`);
+        styles.push(`width:${n.widthMode === 'full' ? Math.max(80, FRAME_PRESETS[state.framePreset].width - state.framePadding * 2) : n.width}px`);
+      } else {
+        if (n.widthMode === 'full') styles.push(`width:100%`);
+        else if (n.widthMode === 'fixed') styles.push(`width:${n.width}px`, `max-width:100%`);
+        else styles.push(`width:auto`, `max-width:100%`);
+      }
+      if (n.type === 'divider') {
+        styles.push(`height:${Math.max(1, n.height)}px`, `background:${n.bg || '#e2e8f0'}`);
+      } else if (n.type === 'image') {
+        styles.push(`height:${Math.max(60, n.height)}px`, `background:${n.bg}`, `border:${n.borderWidth}px solid ${n.borderColor}`, `box-shadow:${SHADOW_MAP[n.shadow] || 'none'}`, `overflow:hidden`);
+      } else {
+        styles.push(`background:${n.bg}`);
+        styles.push(`color:${n.color}`);
+        styles.push(`border:${n.borderWidth || 0}px solid ${n.borderColor || 'transparent'}`);
+        styles.push(`box-shadow:${SHADOW_MAP[n.shadow] || 'none'}`);
+        styles.push(`padding:${n.padY ?? 10}px ${n.padX ?? 14}px`);
+        styles.push(`font-size:${n.fontSize ?? 13}px`);
+        styles.push(`font-weight:${n.fontWeight ?? 600}`);
+        if (n.height && n.type !== 'paragraph' && n.type !== 'heading' && n.type !== 'subheading') {
+          styles.push(`min-height:${n.height}px`);
+        }
+      }
+      return styles.join(';');
+    }
+
+    function buildNodeInnerHtml(n) {
+      const ico = n.icon && n.icon !== 'none' ? iconSvg(n.icon, Math.min(20, Math.max(14, (n.fontSize || 13) + 2))) : '';
+      const spin = n.previewState === 'loading' ? '<span class="ui-spinner"></span>' : '';
+      const alignJustify = n.align === 'center' ? 'center' : (n.align === 'left' ? 'flex-end' : 'flex-start');
+      const textAlign = n.align === 'center' ? 'center' : (n.align === 'left' ? 'left' : 'right');
+
+      switch (n.type) {
+        case 'button':
+          return `<div style="display:flex;align-items:center;justify-content:center;gap:8px;line-height:1.25;">${spin || ico}<span>${escapeHtml(n.text)}</span></div>`;
+        case 'iconbtn':
+          return `<div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;">${spin || ico || iconSvg('bell', 18)}</div>`;
+        case 'badge':
+          return `<div style="display:inline-flex;align-items:center;gap:5px;line-height:1.1;white-space:nowrap;">${spin || ico}<span>${escapeHtml(n.text)}</span></div>`;
+        case 'heading':
+        case 'subheading':
+        case 'paragraph':
+          return `<div style="text-align:${textAlign};line-height:${n.type === 'paragraph' ? 1.55 : 1.3};display:flex;align-items:center;justify-content:${alignJustify};gap:6px;">${ico}<span>${escapeHtml(n.text)}</span></div>`;
+        case 'input':
+          return `<div style="display:flex;align-items:center;gap:8px;width:100%;text-align:right;color:${n.color};">${ico ? `<span style="opacity:0.55;display:flex;">${ico}</span>` : ''}<span style="opacity:0.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${escapeHtml(n.text)}</span>${n.subtitle ? `<span style="font-size:10px;opacity:0.5;font-weight:500;">${escapeHtml(n.subtitle)}</span>` : ''}</div>`;
+        case 'select': {
+          const opts = String(n.options || '').split(',').map(x => x.trim()).filter(Boolean);
+          const cur = n.text || opts[0] || 'اختر';
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;"><div style="display:flex;align-items:center;gap:7px;">${ico}<span>${escapeHtml(cur)}</span></div><span style="opacity:0.55;font-size:11px;">▾</span></div>`;
+        }
+        case 'textarea':
+          return `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:4px;text-align:right;">${n.subtitle ? `<span style="font-size:10px;opacity:0.6;font-weight:600;">${escapeHtml(n.subtitle)}</span>` : ''}<span style="opacity:0.65;line-height:1.5;">${escapeHtml(n.text)}</span></div>`;
+        case 'toggle':
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;"><div style="display:flex;align-items:center;gap:8px;">${ico}<span>${escapeHtml(n.text)}</span></div><span style="width:40px;height:22px;border-radius:999px;background:${n.checked ? '#0284c7' : '#cbd5e1'};position:relative;display:inline-block;flex-shrink:0;"><span style="position:absolute;top:3px;${n.checked ? 'left:3px' : 'right:3px'};width:16px;height:16px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.2);"></span></span></div>`;
+        case 'kpi':
+          return `<div style="display:flex;flex-direction:column;gap:4px;width:100%;text-align:${textAlign};">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:12px;font-weight:600;opacity:0.7;">${escapeHtml(n.subtitle || 'مؤشر')}</span>
+              ${ico ? `<span style="opacity:0.7;display:flex;">${ico}</span>` : ''}
+            </div>
+            <div class="tabular-nums" style="font-size:${n.fontSize}px;font-weight:${n.fontWeight};line-height:1.15;">${escapeHtml(n.text)}</div>
+            ${n.meta ? `<div style="font-size:11px;font-weight:500;opacity:0.65;">${escapeHtml(n.meta)}</div>` : ''}
+          </div>`;
+        case 'card':
+          return `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;width:100%;text-align:${textAlign};">
+            <div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1;">
+              ${ico ? `<span style="width:36px;height:36px;border-radius:10px;background:rgba(2,132,199,0.1);color:#0284c7;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${ico}</span>` : ''}
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:${n.fontSize}px;font-weight:${n.fontWeight};line-height:1.3;">${escapeHtml(n.text)}</div>
+                ${n.subtitle ? `<div style="font-size:11.5px;font-weight:400;opacity:0.72;margin-top:3px;line-height:1.45;">${escapeHtml(n.subtitle)}</div>` : ''}
+              </div>
+            </div>
+            ${n.meta ? `<span style="font-size:10px;font-weight:600;background:rgba(5,150,105,0.12);color:#047857;padding:3px 8px;border-radius:999px;white-space:nowrap;">${escapeHtml(n.meta)}</span>` : ''}
+          </div>`;
+        case 'container':
+          return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:60px;text-align:center;gap:3px;opacity:0.8;">
+            <span style="font-size:${n.fontSize}px;font-weight:${n.fontWeight};">${escapeHtml(n.text)}</span>
+            ${n.subtitle ? `<span style="font-size:11px;opacity:0.75;font-weight:400;">${escapeHtml(n.subtitle)}</span>` : ''}
+          </div>`;
+        case 'image':
+          return `<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:linear-gradient(135deg,${escapeHtml(n.bg)} 0%,#bae6fd 100%);color:${escapeHtml(n.color)};">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="opacity:0.75;"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            <span style="font-size:${n.fontSize}px;font-weight:${n.fontWeight};">${escapeHtml(n.text)}</span>
+          </div>`;
+        case 'topbar':
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span style="width:30px;height:30px;border-radius:8px;background:#0284c7;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${ico || iconSvg('layers', 15)}</span>
+              <div style="min-width:0;">
+                <div style="font-size:${n.fontSize}px;font-weight:${n.fontWeight};line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(n.text)}</div>
+                ${n.subtitle ? `<div style="font-size:10px;opacity:0.65;font-weight:500;">${escapeHtml(n.subtitle)}</div>` : ''}
+              </div>
+            </div>
+            <span style="width:8px;height:8px;border-radius:999px;background:#10b981;flex-shrink:0;"></span>
+          </div>`;
+        case 'bottomnav': {
+          const tabs = String(n.text || 'المنسّق,الحسابات,الجمع,النمو,الوحدات').split(',').map(x => x.trim()).filter(Boolean).slice(0, 6);
+          const tabIcons = ['layers', 'users', 'search', 'zap', 'settings', 'bell'];
+          return `<div style="display:grid;grid-template-columns:repeat(${tabs.length || 1},1fr);gap:2px;width:100%;align-items:center;">
+            ${tabs.map((t, i) => `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border-radius:10px;${i === 0 ? 'background:#e0f2fe;color:#0369a1;' : 'opacity:0.68;'}">${iconSvg(tabIcons[i % tabIcons.length], 16)}<span style="font-size:${n.fontSize}px;font-weight:${i === 0 ? 700 : 500};white-space:nowrap;">${escapeHtml(t)}</span></div>`).join('')}
+          </div>`;
+        }
+        case 'divider':
+          return '';
+        default:
+          return `<div>${escapeHtml(n.text)}</div>`;
+      }
+    }
+
+    function stateClassFor(n) {
+      if (n.previewState === 'hover') return 'state-hover';
+      if (n.previewState === 'active') return 'state-active';
+      if (n.previewState === 'disabled') return 'state-disabled';
+      if (n.previewState === 'loading') return 'state-loading';
+      return '';
+    }
+
+    /* -------------------- RENDER CANVAS -------------------- */
+    function renderCanvas() {
+      const preset = FRAME_PRESETS[state.framePreset];
+      const frame = document.getElementById('designFrame');
+      const label = document.getElementById('frameLabel');
+      const meta = document.getElementById('frameMeta');
+      if (!frame) return;
+
+      label.textContent = `${preset.label} — ${preset.width}×${preset.height}`;
+      meta.textContent = state.layoutMode === 'free'
+        ? 'Free Canvas'
+        : `Auto ${state.layoutMode === 'horizontal' ? 'Horizontal' : 'Vertical'} • gap ${state.gap}px`;
+
+      frame.style.width = preset.width + 'px';
+      frame.style.minHeight = preset.height + 'px';
+      frame.style.borderRadius = preset.radius + 'px';
+      frame.style.background = state.frameBg;
+      frame.style.padding = state.framePadding + 'px';
+
+      if (state.layoutMode === 'free') {
+        frame.style.display = 'block';
+        frame.style.height = preset.height + 'px';
+      } else {
+        frame.style.display = 'flex';
+        frame.style.height = 'auto';
+        frame.style.flexDirection = state.layoutMode === 'horizontal' ? 'row' : 'column';
+        frame.style.flexWrap = state.layoutMode === 'horizontal' ? 'wrap' : 'nowrap';
+        frame.style.gap = state.gap + 'px';
+        const alignMap = { start: 'flex-start', center: 'center', stretch: 'stretch', end: 'flex-end' };
+        frame.style.alignItems = alignMap[state.frameAlign] || 'stretch';
+      }
+
+      const visibleNodes = state.nodes.filter(n => n.visible !== false);
+      if (!visibleNodes.length) {
+        frame.innerHTML = `<div style="margin:auto;padding:40px 20px;text-align:center;color:#64748b;font-size:13px;border:2px dashed #cbd5e1;border-radius:16px;width:100%;">
+          <div style="font-weight:700;color:#334155;margin-bottom:4px;">الشاشة فارغة حالياً</div>
+          <div>أضف مكونات من مكتبة مشروعي أو اضغط «+ إضافة عنصر».</div>
+        </div>`;
+      } else {
+        frame.innerHTML = visibleNodes.map((n) => {
+          const isSel = n.id === state.selectedId;
+          return `<div class="builder-node touch-none-el ${isSel ? 'is-selected' : ''} ${stateClassFor(n)}"
+                       data-node-id="${escapeHtml(n.id)}"
+                       style="${buildNodeVisualStyles(n, false)}">
+            ${buildNodeInnerHtml(n)}
+            ${isSel ? `<div class="resize-handle" data-resize-id="${escapeHtml(n.id)}" title="سحب لتغيير الحجم"></div>` : ''}
+          </div>`;
+        }).join('');
+      }
+
+      // Update active toolbar states
+      document.querySelectorAll('.preset-btn').forEach(b => {
+        const active = b.dataset.framePreset === state.framePreset;
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('text-sky-700', active);
+        b.classList.toggle('shadow-xs', active);
+        b.classList.toggle('text-slate-600', !active);
+      });
+      document.querySelectorAll('.layout-mode-btn').forEach(b => {
+        const active = b.dataset.layoutMode === state.layoutMode;
+        b.classList.toggle('bg-sky-600', active);
+        b.classList.toggle('text-white', active);
+        b.classList.toggle('text-slate-700', !active);
+        b.classList.toggle('hover:bg-slate-100', !active);
+      });
+
+      // Floating quick action bar
+      const fa = document.getElementById('floatingActions');
+      const sel = getSelected();
+      if (sel) {
+        fa.classList.remove('hidden');
+        document.getElementById('floatingName').textContent = sel.name || sel.text || sel.type;
+      } else {
+        fa.classList.add('hidden');
+      }
+
+      updateHistoryButtons();
+      applyTransform();
+    }
+
+    function applyTransform() {
+      const world = document.getElementById('canvasWorld');
+      if (world) {
+        world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+      }
+      const pct = Math.round(view.scale * 100) + '%';
+      const zr = document.getElementById('btnZoomReset');
+      const mz = document.getElementById('mBtnZoomFit');
+      if (zr) zr.textContent = pct;
+      if (mz) mz.textContent = pct;
+    }
+
+    function fitCanvasToView() {
+      const vp = document.getElementById('canvasViewport');
+      const preset = FRAME_PRESETS[state.framePreset];
+      if (!vp) return;
+      const vw = vp.clientWidth;
+      const vh = vp.clientHeight;
+      const isMobile = window.innerWidth < 1024;
+      const padX = isMobile ? 24 : 56;
+      const padY = isMobile ? 96 : 64;
+      const scaleW = (vw - padX) / preset.width;
+      const scaleH = (vh - padY) / preset.height;
+      view.scale = Math.max(0.28, Math.min(1, Math.min(scaleW, scaleH)));
+      view.x = (vw - preset.width * view.scale) / 2;
+      view.y = Math.max(isMobile ? 54 : 36, (vh - preset.height * view.scale) / 2);
+      applyTransform();
+    }
+
+    /* -------------------- RENDER LEFT PANEL (Project / Add / Layers) -------------------- */
+    function renderLeftPanelContent(tab) {
+      if (tab === 'project') {
+        const q = assetFilter.trim().toLowerCase();
+        const groups = {};
+        PROJECT_ASSETS.forEach((item, idx) => {
+          if (q && !item.name.toLowerCase().includes(q) && !item.source.toLowerCase().includes(q)) return;
+          if (!groups[item.cat]) groups[item.cat] = { label: item.catLabel || item.cat, items: [] };
+          groups[item.cat].items.push({ item, idx });
+        });
+        const labelMap = { buttons: 'الأزرار الفعلية من المشروع', forms: 'النماذج وحقول الإدخال الفعلية', cards: 'البطاقات واللوحات الفعلية' };
+        return `
+          <div class="mb-3 sticky top-0 bg-white pb-2 z-10">
+            <input id="assetSearchInput" type="search" value="${escapeHtml(assetFilter)}" placeholder="ابحث في مكونات Ak-TeleHup..." class="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:border-sky-500 focus:bg-white" />
+            <div class="text-[10.5px] text-slate-500 mt-1.5">مستخرجة مباشرةً من كود <span class="font-mono">src/components/</span> — اضغط للإضافة الفورية</div>
+          </div>
+          ${Object.entries(groups).map(([cat, g]) => `
+            <div class="mb-4">
+              <div class="text-[11px] font-bold text-slate-700 mb-2 flex items-center justify-between">
+                <span>${labelMap[cat] || g.label}</span>
+                <span class="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">${g.items.length}</span>
+              </div>
+              <div class="space-y-1.5">
+                ${g.items.map(({ item, idx }) => `
+                  <button data-add-project="${idx}" class="w-full min-h-[48px] text-right p-2.5 rounded-xl border border-slate-200 bg-white hover:border-sky-400 hover:bg-sky-50/40 active:scale-[0.99] transition flex items-center justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="text-xs font-semibold text-slate-900 truncate">${escapeHtml(item.name)}</div>
+                      <div class="text-[10px] font-mono text-slate-500 truncate mt-0.5">${escapeHtml(item.source)}</div>
+                    </div>
+                    <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center border border-slate-200" style="background:${item.preset.bg};color:${item.preset.color};">
+                      ${iconSvg(item.preset.icon !== 'none' ? item.preset.icon : 'plus', 13)}
+                    </span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `).join('') || `<div class="text-center text-xs text-slate-400 py-8">لا توجد نتائج مطابقة</div>`}
+        `;
+      }
+
+      if (tab === 'add') {
+        return `
+          <div class="text-[11px] text-slate-500 mb-3">اضغط على أي عنصر لإدراجه مباشرةً داخل الشاشة الحالية:</div>
+          ${ADD_PRIMITIVES.map((grp, gi) => `
+            <div class="mb-4">
+              <div class="text-[11px] font-bold text-slate-800 mb-2">${escapeHtml(grp.group)}</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${grp.items.map((it, ii) => `
+                  <button data-add-prim="${gi}:${ii}" class="min-h-[60px] p-2.5 rounded-xl border border-slate-200 bg-white hover:border-sky-400 hover:bg-sky-50/50 active:scale-[0.98] transition text-right flex flex-col justify-between gap-1">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[9.5px] font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(it.badge)}</span>
+                      <span class="text-sky-600">${iconSvg('plus', 13)}</span>
+                    </div>
+                    <span class="text-[11.5px] font-semibold text-slate-900 leading-tight">${escapeHtml(it.name)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        `;
+      }
+
+      // Layers tab
+      return `
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-bold text-slate-800">طبقات الشاشة (${state.nodes.length})</span>
+          <button data-action="reset-demo" class="text-[11px] font-semibold text-sky-700 hover:underline min-h-[30px] px-1">استعادة المثال</button>
+        </div>
+        <div class="space-y-1.5">
+          ${state.nodes.map((n, idx) => {
+            const isSel = n.id === state.selectedId;
+            return `<div class="rounded-xl border ${isSel ? 'border-sky-500 bg-sky-50/70' : 'border-slate-200 bg-white'} p-2 flex items-center gap-1.5">
+              <button data-select-layer="${escapeHtml(n.id)}" class="flex-1 min-w-0 text-right flex items-center gap-2 min-h-[36px]">
+                <span class="w-6 h-6 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center text-[10px] font-mono shrink-0">${idx + 1}</span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-semibold text-slate-900 truncate ${n.visible === false ? 'line-through opacity-45' : ''}">${escapeHtml(n.name || n.text || n.type)}</div>
+                  <div class="text-[10px] font-mono text-slate-500 truncate">${escapeHtml(n.type)} • ${escapeHtml(n.source || 'مخصص')}</div>
+                </div>
+              </button>
+              <button data-layer-eye="${escapeHtml(n.id)}" class="min-w-[30px] min-h-[32px] rounded-lg hover:bg-slate-200/70 flex items-center justify-center text-slate-600" title="إظهار / إخفاء">${n.visible === false ? '🚫' : iconSvg('eye', 14)}</button>
+              <button data-layer-up="${escapeHtml(n.id)}" class="min-w-[28px] min-h-[32px] rounded-lg hover:bg-slate-200/70 flex items-center justify-center text-slate-600" ${idx === 0 ? 'disabled style="opacity:.3"' : ''}>↑</button>
+              <button data-layer-down="${escapeHtml(n.id)}" class="min-w-[28px] min-h-[32px] rounded-lg hover:bg-slate-200/70 flex items-center justify-center text-slate-600" ${idx === state.nodes.length - 1 ? 'disabled style="opacity:.3"' : ''}>↓</button>
+            </div>`;
+          }).join('') || `<div class="text-center text-xs text-slate-400 py-8">لا توجد طبقات بعد</div>`}
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-200 flex gap-2">
+          <button data-action="clear-frame" class="flex-1 min-h-[40px] rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-semibold">مسح الشاشة</button>
+        </div>
+      `;
+    }
+
+    function renderLeftPanel() {
+      document.querySelectorAll('.left-tab-btn').forEach(b => {
+        const active = b.dataset.leftTab === leftTab;
+        b.classList.toggle('border-sky-600', active);
+        b.classList.toggle('text-sky-700', active);
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('border-transparent', !active);
+        b.classList.toggle('text-slate-600', !active);
+      });
+      const body = document.getElementById('leftPanelBody');
+      if (body) {
+        body.innerHTML = renderLeftPanelContent(leftTab);
+        bindLeftPanelEvents(body);
+      }
+      if (activeMobileSheet && ['project', 'add', 'layers'].includes(activeMobileSheet)) {
+        const mBody = document.getElementById('mobileSheetBody');
+        mBody.innerHTML = renderLeftPanelContent(activeMobileSheet);
+        bindLeftPanelEvents(mBody);
+      }
+    }
+
+    function addNodeFromPreset(preset, name, source) {
+      const fPreset = FRAME_PRESETS[state.framePreset];
+      const offset = (state.nodes.length % 6) * 20;
+      const node = makeNode({
+        ...deepClone(preset),
+        name: name || preset.text || preset.type,
+        x: Math.max(12, Math.min(fPreset.width - 140, 20 + offset)),
+        y: Math.max(12, Math.min(fPreset.height - 90, 28 + offset * 2)),
+      }, source);
+      state.nodes.push(node);
+      state.selectedId = node.id;
+      pushHistory();
+      renderAll();
+      toast(`تمت إضافة «${node.name}»`);
+      if (activeMobileSheet === 'project' || activeMobileSheet === 'add') {
+        closeMobileSheet();
+      }
+    }
+
+    function bindLeftPanelEvents(container) {
+      const search = container.querySelector('#assetSearchInput');
+      if (search) {
+        search.addEventListener('input', (e) => {
+          assetFilter = e.target.value;
+          const pos = e.target.selectionStart;
+          renderLeftPanel();
+          const target = (container.isConnected ? container : document).querySelector('#assetSearchInput');
+          if (target) { target.focus(); try { target.setSelectionRange(pos, pos); } catch(_){} }
+        });
+      }
+      container.querySelectorAll('[data-add-project]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = PROJECT_ASSETS[Number(btn.dataset.addProject)];
+          if (item) addNodeFromPreset(item.preset, item.name, item.source);
+        });
+      });
+      container.querySelectorAll('[data-add-prim]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [gi, ii] = btn.dataset.addPrim.split(':').map(Number);
+          const it = ADD_PRIMITIVES[gi]?.items[ii];
+          if (it) addNodeFromPreset(it.preset, it.name, 'مكوّن قياسي');
+        });
+      });
+      container.querySelectorAll('[data-select-layer]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedId = btn.dataset.selectLayer;
+          renderAll();
+        });
+      });
+      container.querySelectorAll('[data-layer-eye]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const n = state.nodes.find(x => x.id === btn.dataset.layerEye);
+          if (n) { n.visible = n.visible === false ? true : false; pushHistory(); renderAll(); }
+        });
+      });
+      container.querySelectorAll('[data-layer-up]').forEach(btn => {
+        btn.addEventListener('click', () => moveNodeOrder(btn.dataset.layerUp, -1));
+      });
+      container.querySelectorAll('[data-layer-down]').forEach(btn => {
+        btn.addEventListener('click', () => moveNodeOrder(btn.dataset.layerDown, 1));
+      });
+      container.querySelectorAll('[data-action="clear-frame"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.nodes = [];
+          state.selectedId = null;
+          pushHistory();
+          renderAll();
+          toast('تم مسح جميع العناصر من الشاشة');
+        });
+      });
+      container.querySelectorAll('[data-action="reset-demo"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state = createInitialState();
+          pushHistory();
+          renderAll();
+          fitCanvasToView();
+          toast('تمت استعادة شاشة Ak-TeleHup الافتراضية');
+        });
+      });
+    }
+
+    /* -------------------- RENDER INSPECTOR (Right Panel / Mobile Sheet) -------------------- */
+    function renderColorRow(label, key, value) {
+      const hex = validPickerHex(value, '#ffffff');
+      return `
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-semibold text-slate-700">${label}</span>
+            <button data-set-transparent="${key}" class="text-[10px] text-slate-500 hover:text-sky-700 underline">شفاف</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input type="color" data-prop-color="${key}" value="${hex}" class="w-9 h-9 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white shrink-0" />
+            <input type="text" data-prop-hex="${key}" value="${escapeHtml(value)}" dir="ltr" class="flex-1 min-w-0 h-9 px-2 rounded-lg border border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-800 outline-none focus:border-sky-500" />
+          </div>
+          <div class="flex flex-wrap gap-1 mt-1.5">
+            ${SWATCHES.map(sw => `<button data-swatch="${key}:${sw}" class="w-5 h-5 rounded-md border ${String(value).toLowerCase() === sw ? 'border-sky-600 ring-2 ring-sky-200' : 'border-slate-300'}" style="background:${sw};" title="${sw}"></button>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSliderRow(label, key, value, min, max, unit = 'px', step = 1) {
+      return `
+        <div>
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-semibold text-slate-700">${label}</span>
+            <span class="font-mono text-slate-600 tabular-nums" data-readout="${key}">${value}${unit}</span>
+          </div>
+          <input type="range" class="figma-slider" data-prop-range="${key}" min="${min}" max="${max}" step="${step}" value="${value}" />
+        </div>
+      `;
+    }
+
+    function renderFrameInspectorHtml() {
+      return `
+        <div class="space-y-4">
+          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
+            <div class="font-bold mb-0.5">إعدادات الإطار والشاشة</div>
+            <div class="text-[11px] opacity-85">انقر على أي عنصر داخل الشاشة لتعديل ألوانه ونصه وأبعاده وحالاته.</div>
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-slate-700 block mb-1">اسم المشروع / الشاشة</label>
+            <input type="text" data-frame-prop="projectName" value="${escapeHtml(state.projectName)}" class="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-slate-700 block mb-1.5">نظام الترتيب (Auto Layout)</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              ${[['vertical','عمودي'], ['horizontal','أفقي'], ['free','حر (Free)']].map(([m, l]) => `
+                <button data-set-layout="${m}" class="min-h-[38px] rounded-xl text-xs font-semibold border transition ${state.layoutMode === m ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">${l}</button>
+              `).join('')}
+            </div>
+          </div>
+          ${state.layoutMode !== 'free' ? `
+            <div>
+              <label class="text-[11px] font-semibold text-slate-700 block mb-1.5">المحاذاة الداخلية</label>
+              <div class="grid grid-cols-4 gap-1">
+                ${[['start','بداية'], ['center','وسط'], ['stretch','تمديد'], ['end','نهاية']].map(([a, l]) => `
+                  <button data-set-align="${a}" class="min-h-[34px] rounded-lg text-[11px] font-semibold border ${state.frameAlign === a ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}">${l}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px]"><span class="font-semibold text-slate-700">المسافة بين العناصر (Gap)</span><span class="font-mono">${state.gap}px</span></div>
+              <input type="range" class="figma-slider" data-frame-range="gap" min="0" max="48" value="${state.gap}" />
+            </div>
+          ` : ''}
+          <div>
+            <div class="flex justify-between text-[11px]"><span class="font-semibold text-slate-700">الهوامش الداخلية للإطار (Padding)</span><span class="font-mono">${state.framePadding}px</span></div>
+            <input type="range" class="figma-slider" data-frame-range="framePadding" min="0" max="48" value="${state.framePadding}" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-slate-700 block mb-1">لون خلفية الإطار</label>
+            <div class="flex items-center gap-2">
+              <input type="color" data-frame-color="frameBg" value="${validPickerHex(state.frameBg, '#f8fafc')}" class="w-9 h-9 rounded-lg border border-slate-300 p-0.5 cursor-pointer" />
+              <input type="text" data-frame-prop="frameBg" value="${escapeHtml(state.frameBg)}" dir="ltr" class="flex-1 h-9 px-2 rounded-lg border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </div>
+          </div>
+          <div class="pt-3 border-t border-slate-200 grid grid-cols-2 gap-2">
+            <button data-action="fit-view" class="min-h-[40px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800">ملاءمة للشاشة</button>
+            <button data-action="reset-demo" class="min-h-[40px] rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-sky-800">استعادة المثال</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInspectorHtml() {
+      const n = getSelected();
+      if (!n) return renderFrameInspectorHtml();
+      const cr = contrastRatio(n.color, n.bg);
+      const crBadge = cr
+        ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${cr >= 4.5 ? 'bg-emerald-100 text-emerald-800' : cr >= 3 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}">${cr.toFixed(1)}:1 ${cr >= 7 ? 'AAA' : cr >= 4.5 ? 'AA' : 'منخفض'}</span>`
+        : '';
+
+      return `
+        <div class="space-y-4">
+          <!-- Selected header + quick actions -->
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(n.name || n.type)}</div>
+              <div class="text-[10px] font-mono text-slate-500">${escapeHtml(n.type)} • ${escapeHtml(n.source || 'مخصص')}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-action="deselect" class="min-h-[32px] px-2 rounded-lg border border-slate-200 bg-white text-[10.5px] font-semibold text-slate-600" title="إعدادات الإطار">الإطار</button>
+              <button data-action="duplicate" class="min-w-[32px] min-h-[32px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center" title="تكرار">${iconSvg('copy', 14)}</button>
+              <button data-action="delete" class="min-w-[32px] min-h-[32px] rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center" title="حذف">${iconSvg('trash', 14)}</button>
+            </div>
+          </div>
+
+          <!-- 1. States Preview -->
+          <section class="space-y-1.5">
+            <div class="text-[11px] font-bold text-slate-800">محاكاة الحالات (States Preview)</div>
+            <div class="grid grid-cols-5 gap-1">
+              ${[['normal','عادي'], ['hover','Hover'], ['active','Active'], ['disabled','معطّل'], ['loading','تحميل']].map(([st, lbl]) => `
+                <button data-set-state="${st}" class="min-h-[34px] rounded-lg text-[10.5px] font-semibold border transition ${n.previewState === st ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">${lbl}</button>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- 2. Content & Icon -->
+          <section class="space-y-2.5 pt-3 border-t border-slate-200">
+            <div class="text-[11px] font-bold text-slate-800">النص والمحتوى</div>
+            <div>
+              <label class="text-[11px] text-slate-600 block mb-1">${n.type === 'bottomnav' ? 'عناصر التبويب (مفصولة بفاصلة)' : 'النص الرئيسي / العنوان'}</label>
+              <input type="text" data-prop-text="text" value="${escapeHtml(n.text)}" class="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium outline-none focus:border-sky-500 focus:bg-white" />
+            </div>
+            ${['card','kpi','input','textarea','select','toggle','topbar'].includes(n.type) ? `
+              <div>
+                <label class="text-[11px] text-slate-600 block mb-1">النص الفرعي / الوصف</label>
+                <input type="text" data-prop-text="subtitle" value="${escapeHtml(n.subtitle || '')}" class="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:border-sky-500 focus:bg-white" />
+              </div>
+            ` : ''}
+            ${['card','kpi'].includes(n.type) ? `
+              <div>
+                <label class="text-[11px] text-slate-600 block mb-1">وسم الحالة / الملاحظة</label>
+                <input type="text" data-prop-text="meta" value="${escapeHtml(n.meta || '')}" class="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:border-sky-500 focus:bg-white" />
+              </div>
+            ` : ''}
+            ${n.type === 'select' ? `
+              <div>
+                <label class="text-[11px] text-slate-600 block mb-1">الخيارات (مفصولة بفاصلة)</label>
+                <input type="text" data-prop-text="options" value="${escapeHtml(n.options || '')}" class="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:border-sky-500" />
+              </div>
+            ` : ''}
+            ${n.type === 'toggle' ? `
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer min-h-[36px]">
+                <input type="checkbox" data-prop-bool="checked" ${n.checked ? 'checked' : ''} class="w-4 h-4 accent-sky-600" />
+                <span>الحالة: مفعّل (Checked)</span>
+              </label>
+            ` : ''}
+            <div>
+              <label class="text-[11px] text-slate-600 block mb-1.5">الأيقونة المرافقة</label>
+              <div class="grid grid-cols-6 gap-1 max-h-[126px] overflow-y-auto thin-scroll p-1 bg-slate-50 rounded-xl border border-slate-200">
+                ${Object.entries(ICONS).map(([key, ic]) => `
+                  <button data-set-icon="${key}" title="${ic.label}" class="min-h-[34px] rounded-lg flex items-center justify-center border transition ${n.icon === key ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                    ${key === 'none' ? '<span class="text-[10px] font-bold">✕</span>' : iconSvg(key, 15)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Fill & Stroke -->
+          <section class="space-y-3 pt-3 border-t border-slate-200">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-slate-800">الألوان والخلفيات (Fill &amp; Stroke)</span>
+              ${crBadge}
+            </div>
+            ${renderColorRow('لون الخلفية (Fill)', 'bg', n.bg)}
+            ${renderColorRow('لون النص والأيقونة', 'color', n.color)}
+            ${renderColorRow('لون الإطار (Stroke)', 'borderColor', n.borderColor)}
+            ${renderSliderRow('سمك الإطار (Border Width)', 'borderWidth', n.borderWidth ?? 0, 0, 8, 'px')}
+            ${renderSliderRow('الشفافية (Opacity)', 'opacity', n.opacity ?? 100, 10, 100, '%')}
+          </section>
+
+          <!-- 4. Layout & Spacing -->
+          <section class="space-y-2.5 pt-3 border-t border-slate-200">
+            <div class="text-[11px] font-bold text-slate-800">الأبعاد والمسافات (Layout &amp; Spacing)</div>
+            <div>
+              <span class="text-[11px] text-slate-600 block mb-1">نمط العرض</span>
+              <div class="grid grid-cols-3 gap-1">
+                ${[['full','كامل (100%)'], ['auto','تلقائي'], ['fixed','محدد (px)']].map(([wm, l]) => `
+                  <button data-set-wmode="${wm}" class="min-h-[34px] rounded-lg text-[11px] font-semibold border ${n.widthMode === wm ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}">${l}</button>
+                `).join('')}
+              </div>
+            </div>
+            ${n.widthMode === 'fixed' ? renderSliderRow('العرض (Width)', 'width', n.width ?? 220, 40, FRAME_PRESETS[state.framePreset].width, 'px') : ''}
+            ${renderSliderRow('الارتفاع (Height)', 'height', n.height ?? 44, n.type === 'divider' ? 1 : 24, n.type === 'image' ? 360 : 280, 'px')}
+            ${renderSliderRow('الهامش الداخلي الأفقي (Pad X)', 'padX', n.padX ?? 14, 0, 48, 'px')}
+            ${renderSliderRow('الهامش الداخلي العمودي (Pad Y)', 'padY', n.padY ?? 10, 0, 40, 'px')}
+            ${renderSliderRow('استدارة الحواف (Radius)', 'radius', n.radius ?? 10, 0, 48, 'px')}
+            ${state.layoutMode === 'free' ? `
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label class="text-[10.5px] font-semibold text-slate-600 block mb-0.5">الموضع X</label>
+                  <input type="number" data-prop-num="x" value="${Math.round(n.x)}" class="w-full h-9 px-2 rounded-lg border border-slate-200 bg-slate-50 font-mono text-xs" />
+                </div>
+                <div>
+                  <label class="text-[10.5px] font-semibold text-slate-600 block mb-0.5">الموضع Y</label>
+                  <input type="number" data-prop-num="y" value="${Math.round(n.y)}" class="w-full h-9 px-2 rounded-lg border border-slate-200 bg-slate-50 font-mono text-xs" />
+                </div>
+              </div>
+            ` : ''}
+          </section>
+
+          <!-- 5. Typography -->
+          <section class="space-y-2.5 pt-3 border-t border-slate-200">
+            <div class="text-[11px] font-bold text-slate-800">الخطوط (Typography)</div>
+            ${renderSliderRow('حجم الخط (Font Size)', 'fontSize', n.fontSize ?? 13, 10, 44, 'px')}
+            <div>
+              <span class="text-[11px] text-slate-600 block mb-1">الوزن (Weight)</span>
+              <div class="grid grid-cols-4 gap-1">
+                ${[[400,'عادي'], [500,'متوسط'], [600,'شبه عريض'], [700,'عريض']].map(([w, l]) => `
+                  <button data-set-weight="${w}" class="min-h-[34px] rounded-lg text-[10.5px] font-semibold border ${Number(n.fontWeight) === w ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}">${l}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div>
+              <span class="text-[11px] text-slate-600 block mb-1">المحاذاة (Align)</span>
+              <div class="grid grid-cols-3 gap-1">
+                ${[['right','يمين'], ['center','وسط'], ['left','يسار']].map(([a, l]) => `
+                  <button data-set-nalign="${a}" class="min-h-[34px] rounded-lg text-[11px] font-semibold border ${n.align === a ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}">${l}</button>
+                `).join('')}
+              </div>
+            </div>
+          </section>
+
+          <!-- 6. Effects (Drop Shadow) -->
+          <section class="space-y-2 pt-3 border-t border-slate-200 pb-4">
+            <div class="text-[11px] font-bold text-slate-800">الظلال والتأثيرات (Effects)</div>
+            <div class="grid grid-cols-4 gap-1">
+              ${[['none','بدون'], ['sm','خفيف'], ['md','متوسط'], ['lg','قوي']].map(([sh, l]) => `
+                <button data-set-shadow="${sh}" class="min-h-[36px] rounded-lg text-[11px] font-semibold border ${n.shadow === sh ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-200'}">${l}</button>
+              `).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderInspector() {
+      const sel = getSelected();
+      const badge = document.getElementById('inspectorBadge');
+      if (badge) badge.textContent = sel ? sel.type : 'الإطار';
+      const right = document.getElementById('rightPanelBody');
+      if (right) {
+        right.innerHTML = renderInspectorHtml();
+        bindInspectorEvents(right);
+      }
+      if (activeMobileSheet === 'inspector') {
+        const mb = document.getElementById('mobileSheetBody');
+        mb.innerHTML = renderInspectorHtml();
+        bindInspectorEvents(mb);
+      }
+    }
+
+    function updateSelectedProp(key, val, commitHistory = true) {
+      const n = getSelected();
+      if (!n) return;
+      n[key] = val;
+      if (key === 'text') n.name = String(val || n.type).slice(0, 26);
+      renderCanvas();
+      if (commitHistory) {
+        pushHistory();
+        renderLeftPanel();
+      }
+    }
+
+    function bindInspectorEvents(c) {
+      // Frame controls
+      c.querySelectorAll('[data-frame-prop]').forEach(el => {
+        el.addEventListener('input', () => {
+          state[el.dataset.frameProp] = el.value;
+          renderCanvas();
+        });
+        el.addEventListener('change', () => pushHistory());
+      });
+      c.querySelectorAll('[data-frame-color]').forEach(el => {
+        el.addEventListener('input', () => {
+          state[el.dataset.frameColor] = el.value;
+          const hexInput = c.querySelector(`[data-frame-prop="${el.dataset.frameColor}"]`);
+          if (hexInput) hexInput.value = el.value;
+          renderCanvas();
+        });
+        el.addEventListener('change', () => pushHistory());
+      });
+      c.querySelectorAll('[data-frame-range]').forEach(el => {
+        el.addEventListener('input', () => {
+          state[el.dataset.frameRange] = Number(el.value);
+          renderCanvas();
+          renderInspector();
+        });
+        el.addEventListener('change', () => pushHistory());
+      });
+      c.querySelectorAll('[data-set-layout]').forEach(b => b.addEventListener('click', () => setLayoutMode(b.dataset.setLayout)));
+      c.querySelectorAll('[data-set-align]').forEach(b => b.addEventListener('click', () => {
+        state.frameAlign = b.dataset.setAlign; pushHistory(); renderAll();
+      }));
+
+      // Node actions
+      c.querySelector('[data-action="deselect"]')?.addEventListener('click', () => { state.selectedId = null; renderAll(); });
+      c.querySelector('[data-action="duplicate"]')?.addEventListener('click', duplicateSelected);
+      c.querySelector('[data-action="delete"]')?.addEventListener('click', deleteSelected);
+      c.querySelector('[data-action="fit-view"]')?.addEventListener('click', fitCanvasToView);
+      c.querySelector('[data-action="reset-demo"]')?.addEventListener('click', () => {
+        state = createInitialState(); pushHistory(); renderAll(); fitCanvasToView(); toast('تمت استعادة المثال');
+      });
+
+      // Text / Bool / Number inputs
+      c.querySelectorAll('[data-prop-text]').forEach(el => {
+        el.addEventListener('input', () => updateSelectedProp(el.dataset.propText, el.value, false));
+        el.addEventListener('change', () => { pushHistory(); renderLeftPanel(); });
+      });
+      c.querySelectorAll('[data-prop-bool]').forEach(el => {
+        el.addEventListener('change', () => updateSelectedProp(el.dataset.propBool, el.checked, true));
+      });
+      c.querySelectorAll('[data-prop-num]').forEach(el => {
+        el.addEventListener('input', () => updateSelectedProp(el.dataset.propNum, Number(el.value) || 0, false));
+        el.addEventListener('change', () => pushHistory());
+      });
+
+      // Colors
+      c.querySelectorAll('[data-prop-color]').forEach(el => {
+        el.addEventListener('input', () => {
+          const k = el.dataset.propColor;
+          updateSelectedProp(k, el.value, false);
+          const hexEl = c.querySelector(`[data-prop-hex="${k}"]`);
+          if (hexEl) hexEl.value = el.value;
+        });
+        el.addEventListener('change', () => { pushHistory(); renderInspector(); });
+      });
+      c.querySelectorAll('[data-prop-hex]').forEach(el => {
+        el.addEventListener('input', () => updateSelectedProp(el.dataset.propHex, el.value, false));
+        el.addEventListener('change', () => { pushHistory(); renderInspector(); });
+      });
+      c.querySelectorAll('[data-set-transparent]').forEach(b => b.addEventListener('click', () => {
+        updateSelectedProp(b.dataset.setTransparent, 'transparent', true); renderInspector();
+      }));
+      c.querySelectorAll('[data-swatch]').forEach(b => b.addEventListener('click', () => {
+        const [k, sw] = b.dataset.swatch.split(':');
+        updateSelectedProp(k, sw, true); renderInspector();
+      }));
+
+      // Sliders (live readout without breaking drag focus!)
+      c.querySelectorAll('[data-prop-range]').forEach(el => {
+        el.addEventListener('input', () => {
+          const k = el.dataset.propRange;
+          const v = Number(el.value);
+          updateSelectedProp(k, v, false);
+          const ro = c.querySelector(`[data-readout="${k}"]`);
+          if (ro) ro.textContent = v + (k === 'opacity' ? '%' : 'px');
+        });
+        el.addEventListener('change', () => pushHistory());
+      });
+
+      // Button-group controls
+      c.querySelectorAll('[data-set-state]').forEach(b => b.addEventListener('click', () => { updateSelectedProp('previewState', b.dataset.setState, true); renderInspector(); }));
+      c.querySelectorAll('[data-set-icon]').forEach(b => b.addEventListener('click', () => { updateSelectedProp('icon', b.dataset.setIcon, true); renderInspector(); }));
+      c.querySelectorAll('[data-set-wmode]').forEach(b => b.addEventListener('click', () => { updateSelectedProp('widthMode', b.dataset.setWmode, true); renderInspector(); }));
+      c.querySelectorAll('[data-set-weight]').forEach(b => b.addEventListener('click', () => { updateSelectedProp('fontWeight', Number(b.dataset.setWeight), true); renderInspector(); }));
+      c.querySelectorAll('[data-set-nalign]').forEach(b => b.addEventListener('click', () => { updateSelectedProp('align', b.dataset.setNalign, true); renderInspector(); }));
+      c.querySelectorAll('[data-set-shadow]').forEach(b => b.addEventListener('click', () => { updateSelectedProp('shadow', b.dataset.setShadow, true); renderInspector(); }));
+    }
+
+    /* -------------------- NODE OPERATIONS -------------------- */
+    function duplicateSelected() {
+      const n = getSelected();
+      if (!n) return;
+      const copy = { ...deepClone(n), id: nextId(), name: (n.name || n.text) + ' (نسخة)', x: n.x + 18, y: n.y + 18 };
+      const idx = state.nodes.findIndex(x => x.id === n.id);
+      state.nodes.splice(idx + 1, 0, copy);
+      state.selectedId = copy.id;
+      pushHistory();
+      renderAll();
+      toast('تم تكرار العنصر');
+    }
+
+    function deleteSelected() {
+      const n = getSelected();
+      if (!n) return;
+      state.nodes = state.nodes.filter(x => x.id !== n.id);
+      state.selectedId = state.nodes[state.nodes.length - 1]?.id || null;
+      pushHistory();
+      renderAll();
+      toast('تم حذف العنصر');
+    }
+
+    function moveNodeOrder(id, delta) {
+      const idx = state.nodes.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const target = idx + delta;
+      if (target < 0 || target >= state.nodes.length) return;
+      const [item] = state.nodes.splice(idx, 1);
+      state.nodes.splice(target, 0, item);
+      pushHistory();
+      renderAll();
+    }
+
+    function setFramePreset(presetId) {
+      if (!FRAME_PRESETS[presetId]) return;
+      state.framePreset = presetId;
+      pushHistory();
+      renderAll();
+      fitCanvasToView();
+    }
+
+    function setLayoutMode(mode) {
+      state.layoutMode = mode;
+      pushHistory();
+      renderAll();
+    }
+
+    /* -------------------- AUTO DOCS / SPEC SHEET GENERATOR -------------------- */
+    function generateSpecSheetHtml() {
+      const preset = FRAME_PRESETS[state.framePreset];
+      return `
+        <div class="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10.5px] text-slate-500">المشروع</div><div class="text-xs font-bold text-slate-900 mt-0.5 truncate">${escapeHtml(state.projectName)}</div></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10.5px] text-slate-500">مقاس الإطار</div><div class="text-xs font-mono font-bold text-slate-900 mt-0.5">${preset.width}×${preset.height}</div></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10.5px] text-slate-500">وضع الترتيب</div><div class="text-xs font-bold text-slate-900 mt-0.5">${state.layoutMode === 'free' ? 'Free Canvas' : 'Auto ' + state.layoutMode + ' (' + state.gap + 'px)'}</div></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10.5px] text-slate-500">إجمالي العناصر</div><div class="text-xs font-mono font-bold text-sky-700 mt-0.5">${state.nodes.length} عنصر</div></div>
+        </div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-right border-collapse text-xs min-w-[780px]">
+            <thead class="bg-slate-100 text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3 font-bold">#</th>
+                <th class="py-2.5 px-3 font-bold">العنصر / المصدر</th>
+                <th class="py-2.5 px-3 font-bold">النوع</th>
+                <th class="py-2.5 px-3 font-bold">الألوان (Fill / Text / Border)</th>
+                <th class="py-2.5 px-3 font-bold">الأبعاد والحواف</th>
+                <th class="py-2.5 px-3 font-bold">الخط والظل</th>
+                <th class="py-2.5 px-3 font-bold">تباين WCAG</th>
+                <th class="py-2.5 px-3 font-bold">الحالة المعاينة</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 bg-white">
+              ${state.nodes.map((n, i) => {
+                const cr = contrastRatio(n.color, n.bg);
+                const crTxt = cr ? `${cr.toFixed(1)}:1 (${cr >= 7 ? 'AAA' : cr >= 4.5 ? 'AA' : 'منخفض'})` : '—';
+                const crCls = cr ? (cr >= 4.5 ? 'bg-emerald-100 text-emerald-800' : cr >= 3 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') : 'bg-slate-100 text-slate-600';
+                return `<tr class="hover:bg-slate-50/70">
+                  <td class="py-2.5 px-3 font-mono text-slate-500">${i + 1}</td>
+                  <td class="py-2.5 px-3"><div class="font-semibold text-slate-900">${escapeHtml(n.name || n.text)}</div><div class="text-[10px] font-mono text-slate-500">${escapeHtml(n.source || 'مخصص')}</div></td>
+                  <td class="py-2.5 px-3 font-mono text-[11px] text-slate-700">${escapeHtml(n.type)}</td>
+                  <td class="py-2.5 px-3 font-mono text-[10.5px]">
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded border border-slate-300 inline-block" style="background:${n.bg}"></span><span>${escapeHtml(n.bg)}</span></div>
+                    <div class="flex items-center gap-1.5 mt-0.5"><span class="w-3.5 h-3.5 rounded border border-slate-300 inline-block" style="background:${n.color}"></span><span>${escapeHtml(n.color)}</span></div>
+                    <div class="text-[10px] text-slate-500">border: ${n.borderWidth || 0}px ${escapeHtml(n.borderColor)} • op: ${n.opacity ?? 100}%</div>
+                  </td>
+                  <td class="py-2.5 px-3 font-mono text-[10.5px] text-slate-700">
+                    <div>W: ${n.widthMode === 'full' ? '100%' : n.widthMode === 'auto' ? 'auto' : n.width + 'px'} | H: ${n.height}px</div>
+                    <div>Pad: ${n.padY}/${n.padX}px | R: ${n.radius}px</div>
+                  </td>
+                  <td class="py-2.5 px-3 font-mono text-[10.5px] text-slate-700">
+                    <div>${n.fontSize}px / ${n.fontWeight}</div>
+                    <div>Shadow: ${n.shadow}</div>
+                  </td>
+                  <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${crCls}">${crTxt}</span></td>
+                  <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10.5px]">${escapeHtml(n.previewState || 'normal')}</span></td>
+                </tr>`;
+              }).join('') || `<tr><td colspan="8" class="py-8 text-center text-slate-400">لا توجد عناصر بعد لتوليد جدول المواصفات.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function generateSpecMarkdown() {
+      const preset = FRAME_PRESETS[state.framePreset];
+      const rows = state.nodes.map((n, i) => {
+        const cr = contrastRatio(n.color, n.bg);
+        return `| ${i + 1} | ${n.name || n.text} (${n.source || 'مخصص'}) | \`${n.type}\` | Fill \`${n.bg}\` / Text \`${n.color}\` / Border \`${n.borderWidth}px ${n.borderColor}\` | W:${n.widthMode === 'full' ? '100%' : n.width + 'px'} H:${n.height}px P:${n.padY}/${n.padX} R:${n.radius} | ${n.fontSize}px/${n.fontWeight} Shadow:${n.shadow} | ${cr ? cr.toFixed(1) + ':1' : '—'} | ${n.previewState} |`;
+      }).join('\n');
+      return `# جدول مواصفات الواجهة — ${state.projectName}\n\n- **مقاس الإطار:** ${preset.label} (${preset.width}×${preset.height})\n- **نظام الترتيب:** ${state.layoutMode} (Gap: ${state.gap}px, Padding: ${state.framePadding}px)\n- **عدد العناصر:** ${state.nodes.length}\n\n| # | العنصر | النوع | الألوان | الأبعاد والمسافات | الخط والظل | تباين WCAG | الحالة |\n|---|---|---|---|---|---|---|---|\n${rows}\n`;
+    }
+
+    /* -------------------- CLEAN HTML + TAILWIND EXPORT (html.to.design ready) -------------------- */
+    function generateCleanExportHtml() {
+      const preset = FRAME_PRESETS[state.framePreset];
+      const alignMap = { start: 'flex-start', center: 'center', stretch: 'stretch', end: 'flex-end' };
+      const frameStyle = state.layoutMode === 'free'
+        ? `position:relative;width:${preset.width}px;height:${preset.height}px;background:${state.frameBg};padding:${state.framePadding}px;border-radius:${preset.radius}px;overflow:hidden;`
+        : `display:flex;flex-direction:${state.layoutMode === 'horizontal' ? 'row' : 'column'};flex-wrap:${state.layoutMode === 'horizontal' ? 'wrap' : 'nowrap'};gap:${state.gap}px;align-items:${alignMap[state.frameAlign] || 'stretch'};width:${preset.width}px;min-height:${preset.height}px;background:${state.frameBg};padding:${state.framePadding}px;border-radius:${preset.radius}px;overflow:hidden;`;
+
+      const inner = state.nodes.filter(n => n.visible !== false).map((n) => {
+        const tag = n.type === 'button' || n.type === 'iconbtn' ? 'button' : 'div';
+        const extraAttr = tag === 'button' ? ' type="button"' : '';
+        return `      <${tag}${extraAttr} style="${buildNodeVisualStyles(n, true)}">\n        ${buildNodeInnerHtml(n)}\n      </${tag}>`;
+      }).join('\n');
+
+      return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(state.projectName)}</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: "IBM Plex Sans Arabic", system-ui, sans-serif; margin: 0; background: #e2e8f0; display: flex; justify-content: center; padding: 24px 12px; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <!-- Ready for Figma import via html.to.design -->
+  <section aria-label="${escapeHtml(state.projectName)}" class="shadow-2xl border border-slate-200" style="${frameStyle}">
+${inner}
+  </section>
+</body>
+</html>`;
+    }
+
+    function downloadTextFile(filename, content, mime = 'text/plain;charset=utf-8') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    /* -------------------- SAVE / LOAD JSON -------------------- */
+    function saveProjectJson() {
+      const safeName = (state.projectName || 'ak-telehup-ui').replace(/[^\w\u0600-\u06FF-]+/g, '-');
+      downloadTextFile(`${safeName}.json`, JSON.stringify(state, null, 2), 'application/json;charset=utf-8');
+      toast('تم تنزيل ملف المشروع JSON بنجاح');
+    }
+
+    function triggerLoadJson() {
+      document.getElementById('fileLoadJson').click();
+    }
+
+    /* -------------------- MODALS & MOBILE SHEETS -------------------- */
+    function openDocsModal() {
+      const modal = document.getElementById('docsModal');
+      document.getElementById('docsModalBody').innerHTML = generateSpecSheetHtml();
+      modal.classList.remove('hidden');
+    }
+
+    function openExportModal() {
+      const modal = document.getElementById('exportModal');
+      document.getElementById('exportCodeArea').value = generateCleanExportHtml();
+      modal.classList.remove('hidden');
+    }
+
+    function openMobileSheet(kind) {
+      activeMobileSheet = kind;
+      const sheet = document.getElementById('mobileSheet');
+      const backdrop = document.getElementById('mobileBackdrop');
+      const title = document.getElementById('mobileSheetTitle');
+      const body = document.getElementById('mobileSheetBody');
+      const qSave = document.getElementById('mQuickSave');
+      const qLoad = document.getElementById('mQuickLoad');
+
+      qSave.classList.toggle('hidden', kind !== 'docs');
+      qLoad.classList.toggle('hidden', kind !== 'docs');
+
+      if (kind === 'project') {
+        title.textContent = 'مكتبة مشروعي (Ak-TeleHup)';
+        body.innerHTML = renderLeftPanelContent('project');
+        bindLeftPanelEvents(body);
+      } else if (kind === 'add') {
+        title.textContent = '+ إضافة عنصر جديد';
+        body.innerHTML = renderLeftPanelContent('add');
+        bindLeftPanelEvents(body);
+      } else if (kind === 'layers') {
+        title.textContent = `الطبقات (${state.nodes.length})`;
+        body.innerHTML = renderLeftPanelContent('layers');
+        bindLeftPanelEvents(body);
+      } else if (kind === 'inspector') {
+        title.textContent = getSelected() ? `تعديل: ${getSelected().name}` : 'إعدادات الإطار';
+        body.innerHTML = renderInspectorHtml();
+        bindInspectorEvents(body);
+      } else if (kind === 'docs') {
+        title.textContent = 'التوثيق والتصدير (Specs)';
+        body.innerHTML = `
+          <div class="flex flex-wrap gap-2 mb-3">
+            <button id="mCopyMd" class="flex-1 min-h-[40px] rounded-xl bg-slate-900 text-white text-xs font-semibold">نسخ Markdown</button>
+            <button id="mOpenExport" class="flex-1 min-h-[40px] rounded-xl bg-sky-600 text-white text-xs font-semibold">تصدير HTML</button>
+          </div>
+          ${generateSpecSheetHtml()}
+        `;
+        body.querySelector('#mCopyMd')?.addEventListener('click', () => copyToClipboard(generateSpecMarkdown(), 'تم نسخ جدول المواصفات Markdown'));
+        body.querySelector('#mOpenExport')?.addEventListener('click', () => { closeMobileSheet(); openExportModal(); });
+      }
+
+      backdrop.classList.add('open');
+      sheet.classList.add('open');
+    }
+
+    function closeMobileSheet() {
+      activeMobileSheet = null;
+      document.getElementById('mobileBackdrop').classList.remove('open');
+      document.getElementById('mobileSheet').classList.remove('open');
+    }
+
+    function copyToClipboard(text, okMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => toast(okMsg)).catch(() => fallbackCopy(text, okMsg));
+      } else {
+        fallbackCopy(text, okMsg);
+      }
+    }
+    function fallbackCopy(text, okMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast(okMsg); } catch(_) { toast('تعذر النسخ التلقائي'); }
+      ta.remove();
+    }
+
+    /* -------------------- TOUCH & POINTER INTERACTION ENGINE -------------------- */
+    function setupCanvasInteractions() {
+      const vp = document.getElementById('canvasViewport');
+      const pointers = new Map();
+      let pinchStart = null;
+      let dragState = null; // { kind: 'pan'|'move'|'resize'|'reorder', ... }
+
+      function clearDropMarkers() {
+        document.querySelectorAll('.is-drop-before,.is-drop-after').forEach(el => {
+          el.classList.remove('is-drop-before', 'is-drop-after');
+        });
+      }
+
+      vp.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.button !== 1) return;
+        vp.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // Two-finger pinch zoom & pan
+        if (pointers.size === 2) {
+          dragState = null;
+          clearDropMarkers();
+          const [p1, p2] = Array.from(pointers.values());
+          pinchStart = {
+            dist: Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1,
+            midX: (p1.x + p2.x) / 2,
+            midY: (p1.y + p2.y) / 2,
+            scale: view.scale,
+            viewX: view.x,
+            viewY: view.y,
+          };
+          return;
+        }
+
+        // Resize handle?
+        const resizeEl = e.target.closest('[data-resize-id]');
+        if (resizeEl && !panMode && !spacePressed) {
+          const n = state.nodes.find(x => x.id === resizeEl.dataset.resizeId);
+          if (n) {
+            e.stopPropagation();
+            dragState = {
+              kind: 'resize', id: n.id,
+              startX: e.clientX, startY: e.clientY,
+              origW: n.widthMode === 'full' ? (FRAME_PRESETS[state.framePreset].width - state.framePadding * 2) : (n.width || 180),
+              origH: n.height || 44,
+              moved: false,
+            };
+            return;
+          }
+        }
+
+        // Node drag or select?
+        const nodeEl = e.target.closest('[data-node-id]');
+        if (nodeEl && !panMode && !spacePressed && e.button !== 1) {
+          const id = nodeEl.dataset.nodeId;
+          const n = state.nodes.find(x => x.id === id);
+          if (n) {
+            if (state.selectedId !== id) {
+              state.selectedId = id;
+              renderCanvas();
+              renderInspector();
+              renderLeftPanel();
+            }
+            dragState = {
+              kind: state.layoutMode === 'free' ? 'move' : 'reorder',
+              id,
+              startX: e.clientX, startY: e.clientY,
+              origX: n.x, origY: n.y,
+              moved: false,
+              dropTargetId: null,
+              dropAfter: false,
+            };
+            return;
+          }
+        }
+
+        // Otherwise Pan the Canvas
+        if (e.target === vp || e.target.id === 'canvasWorld' || e.target.id === 'designFrame' || panMode || spacePressed || e.button === 1) {
+          if (e.target === vp && !panMode && !spacePressed) {
+            state.selectedId = null;
+            renderCanvas();
+            renderInspector();
+            renderLeftPanel();
+          }
+          dragState = {
+            kind: 'pan',
+            startX: e.clientX, startY: e.clientY,
+            origViewX: view.x, origViewY: view.y,
+          };
+        }
+      });
+
+      vp.addEventListener('pointermove', (e) => {
+        if (pointers.has(e.pointerId)) {
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        // Pinch-to-zoom on touchscreens
+        if (pointers.size === 2 && pinchStart) {
+          const [p1, p2] = Array.from(pointers.values());
+          const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+          const midX = (p1.x + p2.x) / 2;
+          const midY = (p1.y + p2.y) / 2;
+          const newScale = Math.max(0.25, Math.min(2.5, pinchStart.scale * (dist / pinchStart.dist)));
+          const rect = vp.getBoundingClientRect();
+          const px = pinchStart.midX - rect.left;
+          const py = pinchStart.midY - rect.top;
+          const worldX = (px - pinchStart.viewX) / pinchStart.scale;
+          const worldY = (py - pinchStart.viewY) / pinchStart.scale;
+          view.scale = newScale;
+          view.x = (midX - rect.left) - worldX * newScale;
+          view.y = (midY - rect.top) - worldY * newScale;
+          applyTransform();
+          return;
+        }
+
+        if (!dragState) return;
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+
+        if (dragState.kind === 'pan') {
+          view.x = dragState.origViewX + dx;
+          view.y = dragState.origViewY + dy;
+          applyTransform();
+          return;
+        }
+
+        if (dragState.kind === 'move') {
+          if (Math.hypot(dx, dy) > 3) dragState.moved = true;
+          const n = state.nodes.find(x => x.id === dragState.id);
+          if (!n) return;
+          const fPreset = FRAME_PRESETS[state.framePreset];
+          n.x = Math.max(0, Math.min(fPreset.width - 40, Math.round(dragState.origX + dx / view.scale)));
+          n.y = Math.max(0, Math.min(fPreset.height - 24, Math.round(dragState.origY + dy / view.scale)));
+          const el = vp.querySelector(`[data-node-id="${n.id}"]`);
+          if (el) { el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; }
+          return;
+        }
+
+        if (dragState.kind === 'resize') {
+          if (Math.hypot(dx, dy) > 2) dragState.moved = true;
+          const n = state.nodes.find(x => x.id === dragState.id);
+          if (!n) return;
+          n.widthMode = 'fixed';
+          // RTL frame: dragging left-bottom handle left increases width
+          n.width = Math.max(40, Math.min(FRAME_PRESETS[state.framePreset].width, Math.round(dragState.origW - dx / view.scale)));
+          n.height = Math.max(n.type === 'divider' ? 1 : 24, Math.min(480, Math.round(dragState.origH + dy / view.scale)));
+          renderCanvas();
+          return;
+        }
+
+        if (dragState.kind === 'reorder') {
+          if (Math.hypot(dx, dy) > 8) dragState.moved = true;
+          if (!dragState.moved) return;
+          clearDropMarkers();
+          const els = Array.from(vp.querySelectorAll('[data-node-id]'));
+          for (const el of els) {
+            if (el.dataset.nodeId === dragState.id) continue;
+            const r = el.getBoundingClientRect();
+            if (e.clientY >= r.top && e.clientY <= r.bottom && e.clientX >= r.left - 40 && e.clientX <= r.right + 40) {
+              const after = e.clientY > (r.top + r.height / 2);
+              el.classList.add(after ? 'is-drop-after' : 'is-drop-before');
+              dragState.dropTargetId = el.dataset.nodeId;
+              dragState.dropAfter = after;
+              break;
+            }
+          }
+        }
+      });
+
+      function endPointer(e) {
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) pinchStart = null;
+        if (!dragState) return;
+
+        if (dragState.kind === 'move' && dragState.moved) {
+          pushHistory(); renderInspector();
+        } else if (dragState.kind === 'resize' && dragState.moved) {
+          pushHistory(); renderInspector();
+        } else if (dragState.kind === 'reorder' && dragState.moved && dragState.dropTargetId) {
+          const fromIdx = state.nodes.findIndex(x => x.id === dragState.id);
+          const toBase = state.nodes.findIndex(x => x.id === dragState.dropTargetId);
+          if (fromIdx >= 0 && toBase >= 0 && fromIdx !== toBase) {
+            const [item] = state.nodes.splice(fromIdx, 1);
+            let insertIdx = state.nodes.findIndex(x => x.id === dragState.dropTargetId);
+            if (dragState.dropAfter) insertIdx += 1;
+            state.nodes.splice(insertIdx, 0, item);
+            pushHistory();
+            renderAll();
+          }
+        }
+        clearDropMarkers();
+        dragState = null;
+      }
+
+      vp.addEventListener('pointerup', endPointer);
+      vp.addEventListener('pointercancel', endPointer);
+
+      // Mouse wheel zoom (desktop)
+      vp.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey || true) {
+          const factor = e.deltaY < 0 ? 1.09 : 0.92;
+          const rect = vp.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          const worldX = (px - view.x) / view.scale;
+          const worldY = (py - view.y) / view.scale;
+          view.scale = Math.max(0.25, Math.min(2.5, view.scale * factor));
+          view.x = px - worldX * view.scale;
+          view.y = py - worldY * view.scale;
+          applyTransform();
+        }
+      }, { passive: false });
+    }
+
+    function zoomBy(factor) {
+      const vp = document.getElementById('canvasViewport');
+      const rect = vp.getBoundingClientRect();
+      const px = rect.width / 2, py = rect.height / 2;
+      const worldX = (px - view.x) / view.scale;
+      const worldY = (py - view.y) / view.scale;
+      view.scale = Math.max(0.25, Math.min(2.5, view.scale * factor));
+      view.x = px - worldX * view.scale;
+      view.y = py - worldY * view.scale;
+      applyTransform();
+    }
+
+    function togglePanMode() {
+      panMode = !panMode;
+      const vp = document.getElementById('canvasViewport');
+      vp.style.cursor = panMode ? 'grab' : 'default';
+      document.getElementById('btnPanMode')?.classList.toggle('bg-sky-600', panMode);
+      document.getElementById('btnPanMode')?.classList.toggle('text-white', panMode);
+      document.getElementById('mBtnPan')?.classList.toggle('bg-sky-600', panMode);
+      document.getElementById('mBtnPan')?.classList.toggle('text-white', panMode);
+      toast(panMode ? 'وضع تحريك اللوحة مفعّل' : 'وضع تحديد العناصر مفعّل');
+    }
+
+    /* -------------------- GLOBAL BINDINGS -------------------- */
+    function renderAll() {
+      renderCanvas();
+      renderLeftPanel();
+      renderInspector();
+    }
+
+    function bindStaticEvents() {
+      // Frame presets
+      document.querySelectorAll('.preset-btn').forEach(b => b.addEventListener('click', () => setFramePreset(b.dataset.framePreset)));
+      document.querySelectorAll('.layout-mode-btn').forEach(b => b.addEventListener('click', () => setLayoutMode(b.dataset.layoutMode)));
+
+      // Left tabs (desktop)
+      document.querySelectorAll('.left-tab-btn').forEach(b => b.addEventListener('click', () => {
+        leftTab = b.dataset.leftTab;
+        renderLeftPanel();
+      }));
+
+      // Undo / Redo / Zoom / Pan
+      document.getElementById('btnUndo').addEventListener('click', undo);
+      document.getElementById('btnRedo').addEventListener('click', redo);
+      document.getElementById('btnZoomIn').addEventListener('click', () => zoomBy(1.15));
+      document.getElementById('btnZoomOut').addEventListener('click', () => zoomBy(0.87));
+      document.getElementById('btnZoomReset').addEventListener('click', fitCanvasToView);
+      document.getElementById('btnPanMode').addEventListener('click', togglePanMode);
+
+      document.getElementById('mBtnZoomIn').addEventListener('click', () => zoomBy(1.15));
+      document.getElementById('mBtnZoomOut').addEventListener('click', () => zoomBy(0.87));
+      document.getElementById('mBtnZoomFit').addEventListener('click', fitCanvasToView);
+      document.getElementById('mBtnPan').addEventListener('click', togglePanMode);
+
+      // Floating actions
+      document.getElementById('faMoveUp').addEventListener('click', () => state.selectedId && moveNodeOrder(state.selectedId, -1));
+      document.getElementById('faMoveDown').addEventListener('click', () => state.selectedId && moveNodeOrder(state.selectedId, 1));
+      document.getElementById('faDuplicate').addEventListener('click', duplicateSelected);
+      document.getElementById('faDelete').addEventListener('click', deleteSelected);
+      document.getElementById('faEditMobile').addEventListener('click', () => openMobileSheet('inspector'));
+
+      // Mobile dock
+      document.querySelectorAll('[data-mobile-sheet]').forEach(b => b.addEventListener('click', () => openMobileSheet(b.dataset.mobileSheet)));
+      document.getElementById('mobileSheetClose').addEventListener('click', closeMobileSheet);
+      document.getElementById('mobileBackdrop').addEventListener('click', closeMobileSheet);
+      document.getElementById('mQuickSave').addEventListener('click', saveProjectJson);
+      document.getElementById('mQuickLoad').addEventListener('click', triggerLoadJson);
+
+      // Save / Load / Export / Docs
+      document.getElementById('btnSaveJson').addEventListener('click', saveProjectJson);
+      document.getElementById('btnLoadJson').addEventListener('click', triggerLoadJson);
+      document.getElementById('btnModalSaveJson').addEventListener('click', saveProjectJson);
+      document.getElementById('btnModalLoadJson').addEventListener('click', triggerLoadJson);
+      document.getElementById('fileLoadJson').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!parsed || !Array.isArray(parsed.nodes)) throw new Error('Invalid');
+            state = parsed;
+            if (!FRAME_PRESETS[state.framePreset]) state.framePreset = 'mobile';
+            pushHistory();
+            renderAll();
+            fitCanvasToView();
+            toast('تم استيراد المشروع بنجاح');
+          } catch (_) {
+            toast('ملف JSON غير صالح');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btnDocsDesktop').addEventListener('click', openDocsModal);
+      document.getElementById('btnCloseDocs').addEventListener('click', () => document.getElementById('docsModal').classList.add('hidden'));
+      document.getElementById('btnCopyDocsMd').addEventListener('click', () => copyToClipboard(generateSpecMarkdown(), 'تم نسخ التوثيق بصيغة Markdown'));
+      document.getElementById('btnDownloadDocsHtml').addEventListener('click', () => {
+        const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>مواصفات ${escapeHtml(state.projectName)}</title><script src="https://cdn.tailwindcss.com"><\/script><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet"><style>body{font-family:"IBM Plex Sans Arabic",sans-serif;padding:24px;background:#f8fafc;}</style></head><body><h1 class="text-xl font-bold mb-4">تقرير مواصفات UI/UX — ${escapeHtml(state.projectName)}</h1>${generateSpecSheetHtml()}</body></html>`;
+        downloadTextFile('ui-spec-sheet.html', html, 'text/html;charset=utf-8');
+        toast('تم تنزيل تقرير المواصفات HTML');
+      });
+
+      document.getElementById('btnExportHtml').addEventListener('click', openExportModal);
+      document.getElementById('btnCloseExport').addEventListener('click', () => document.getElementById('exportModal').classList.add('hidden'));
+      document.getElementById('btnCopyExport').addEventListener('click', () => copyToClipboard(document.getElementById('exportCodeArea').value, 'تم نسخ كود HTML + Tailwind'));
+      document.getElementById('btnDownloadExport').addEventListener('click', () => {
+        downloadTextFile('exported-screen.html', generateCleanExportHtml(), 'text/html;charset=utf-8');
+        toast('تم تنزيل ملف HTML النظيف');
+      });
+
+      // Keyboard shortcuts (desktop)
+      window.addEventListener('keydown', (e) => {
+        const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+        if (e.code === 'Space' && !inField) { spacePressed = true; document.getElementById('canvasViewport').style.cursor = 'grab'; }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !inField) {
+          e.preventDefault();
+          e.shiftKey ? redo() : undo();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && !inField) {
+          e.preventDefault(); duplicateSelected();
+        }
+        if ((e.key === 'Delete' || e.key === 'Backspace') && !inField && state.selectedId) {
+          e.preventDefault(); deleteSelected();
+        }
+        if (e.key === 'Escape') {
+          document.getElementById('docsModal').classList.add('hidden');
+          document.getElementById('exportModal').classList.add('hidden');
+          closeMobileSheet();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') { spacePressed = false; document.getElementById('canvasViewport').style.cursor = panMode ? 'grab' : 'default'; }
+      });
+      window.addEventListener('resize', fitCanvasToView);
+
+      setupCanvasInteractions();
+    }
+
+    /* -------------------- BOOT -------------------- */
+    bindStaticEvents();
+    renderAll();
+    requestAnimationFrame(fitCanvasToView);
+  })();
+  </script>
+</body>
+</html>
