@@ -174,5 +174,30 @@ export function resolveApiModuleRequirement(methodRaw: string, rawPath: string):
     }
   }
 
+  // Suite Extensions Router (/api/suite-ext/*)
+  if (path.startsWith('/suite-ext/')) {
+    if (path.startsWith('/suite-ext/sessions') || path.startsWith('/suite-ext/fingerprints')) {
+      return { moduleId: 'accounts_hub', level };
+    }
+    if (path.startsWith('/suite-ext/scenarios')) {
+      return { moduleId: 'warmer', level };
+    }
+    if (path.startsWith('/suite-ext/keyword-monitors') || path.startsWith('/suite-ext/discovery') || path.startsWith('/suite-ext/leads')) {
+      return { moduleId: 'scraper', level };
+    }
+    if (path.startsWith('/suite-ext/media-templates')) {
+      return { moduleId: 'messaging', level };
+    }
+    if (path.startsWith('/suite-ext/cloner-jobs')) {
+      return { moduleId: 'creation_tools', level };
+    }
+    if (path.startsWith('/suite-ext/stories-archive')) {
+      return { moduleId: 'publishing', level };
+    }
+    if (path.startsWith('/suite-ext/admin-helpers')) {
+      return { moduleId: 'adder', level };
+    }
+  }
+
   return null;
 }

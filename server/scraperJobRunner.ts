@@ -696,7 +696,7 @@ async function extractFromSingleTarget(params: {
       }
 
       // Real Bio Enrichment inside active scrape job (GetFullUser with safe cap + jitter + FloodWait handling)
-      if (ctrl.liveFilters.enrichBios && !job.dryRun && collected.size > 0 && !ctrl.cancelled) {
+      if ((ctrl.liveFilters.enrichBios || job.mode === 'bio_keyword') && !job.dryRun && collected.size > 0 && !ctrl.cancelled) {
         const candidates = Array.from(collected.values())
           .filter((l) => !l.isBot && !l.isDeleted && (l.username || /^\d+$/.test(l.userId)))
           .slice(0, 100);
@@ -720,6 +720,26 @@ async function extractFromSingleTarget(params: {
               }
               break;
             }
+          }
+        }
+        if (job.mode === 'bio_keyword' && (job.filters.keywordQuery || '').trim()) {
+          const terms = String(job.filters.keywordQuery || '')
+            .split(/[,،\n]+/)
+            .map((t) => t.trim())
+            .filter(Boolean);
+          for (const [k, lead] of Array.from(collected.entries())) {
+            const bioText = (lead.bio || '').toLowerCase();
+            const matched = terms.some((t) => {
+              if (job.filters.useRegex) {
+                try {
+                  return t.length <= 160 && new RegExp(t, 'i').test(lead.bio || '');
+                } catch {
+                  return false;
+                }
+              }
+              return bioText.includes(t.toLowerCase());
+            });
+            if (!matched) collected.delete(k);
           }
         }
       }

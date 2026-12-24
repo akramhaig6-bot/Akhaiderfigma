@@ -51,11 +51,13 @@ import { runOmniSuiteMigrations } from './db/migrations';
 import { runOperationsMigrations } from './db/operationsMigrations';
 import { runScraperMigrations } from './db/scraperMigrations';
 import { runGrowthMigrations } from './db/growthMigrations';
+import { runSuiteExtensionsMigrations } from './db/suiteExtensionsMigrations';
 import { createPlatformRepository } from './db/platformRepo';
 import { createAccountsRepository } from './db/accountsRepo';
 import { createOperationsRepository } from './db/operationsRepo';
 import { createScraperRepository } from './db/scraperRepo';
 import { createGrowthRepository } from './db/growthRepo';
+import { createSuiteExtensionsRepository } from './db/suiteExtensionsRepo';
 
 interface RequestScopeContext {
   workspaceId: string;
@@ -463,6 +465,7 @@ runOmniSuiteMigrations(db);
 runOperationsMigrations(db);
 runScraperMigrations(db);
 runGrowthMigrations(db);
+runSuiteExtensionsMigrations(db);
 
 // Non-destructive additive migrations for Section A unified foundation (A2, A5)
 const SECTION_A_MIGRATIONS = [
@@ -612,6 +615,11 @@ export const growthRepo = createGrowthRepository({
   db,
   getCurrentWorkspaceId,
   notifyStateChanged,
+});
+
+export const suiteExtRepo = createSuiteExtensionsRepository({
+  db,
+  getWorkspaceId: getCurrentWorkspaceId,
 });
 
 export function getSetting<T>(key: string, fallback: T, workspaceId?: string): T {

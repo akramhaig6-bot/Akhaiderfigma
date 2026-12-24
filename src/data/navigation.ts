@@ -127,6 +127,7 @@ export const MODULES: ModuleItem[] = [
       { id: 'auto-browse', code: '3.1', label: 'التسخين التدريجي والتصفح' },
       { id: 'mesh-chat', code: '3.2', label: 'محادثات الشبكة الداخلية' },
       { id: 'identity', code: '3.3', label: 'مؤشر الثقة ومعايير الهوية' },
+      { id: 'scenarios', code: '3.4', label: 'سيناريوهات المحادثات' },
     ],
   },
   {
@@ -154,6 +155,8 @@ export const MODULES: ModuleItem[] = [
       { id: 'jobs', code: '5.7', label: 'طابور تنفيذ المهام' },
       { id: 'cleaner-exports', code: '5.8', label: 'المنظّف والصادرات' },
       { id: 'settings', code: '5.9', label: 'إعدادات السحب وجودة البيانات' },
+      { id: 'keyword-monitor', code: '5.10', label: 'مراقب الكلمات اللحظي' },
+      { id: 'discovery-geo', code: '5.11', label: 'الاكتشاف الجغرافي والـ Bio' },
     ],
   },
   {
@@ -182,6 +185,7 @@ export const MODULES: ModuleItem[] = [
       { id: 'onboarding', code: '7.7', label: 'استقبال الأعضاء والامتثال' },
       { id: 'settings', code: '7.8', label: 'إعدادات النمو وسياسات الأخطاء' },
       { id: 'auto-join-leave', code: '7.9', label: 'الانضمام والمغادرة التلقائية' },
+      { id: 'admin-invite', code: '7.10', label: 'الإضافة عبر المشرفين' },
     ],
   },
   {
@@ -191,6 +195,7 @@ export const MODULES: ModuleItem[] = [
     subModules: [
       { id: 'dm-campaigns', code: '8.1', label: 'حملات الرسائل المباشرة' },
       { id: 'sequences', code: '8.2', label: 'تسلسلات المتابعة' },
+      { id: 'media-notes', code: '8.3', label: 'الصوت والفيديو الدائري' },
     ],
   },
   {
@@ -200,6 +205,7 @@ export const MODULES: ModuleItem[] = [
     subModules: [
       { id: 'scheduler', code: '9.1', label: 'جدولة المنشورات' },
       { id: 'views-reactions', code: '9.2', label: 'المشاهدات والتفاعلات' },
+      { id: 'stories-cloner', code: '9.3', label: 'نسخ وأرشيف القصص' },
     ],
   },
   {

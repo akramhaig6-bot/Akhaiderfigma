@@ -89,6 +89,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes';
 import { createScraperRouter } from './server/routes/scraperRoutes';
 import { getUnifiedSuppressionRules, recoverStaleJobsOnBoot } from './server/scraperJobRunner';
 import { createGrowthRouter } from './server/routes/growthRoutes';
+import { createSuiteExtensionsRouter } from './server/routes/suiteExtensionsRoutes';
 import {
   auditUnknownSessionsAcrossAccounts,
   disconnectPendingQrLogins,
@@ -556,12 +557,15 @@ app.use('/api/accounts-hub/decrypt-sessions-zip', largeJsonParser);
 app.use('/api/backup/restore', largeJsonParser);
 app.use('/api/scraper-hub/import', largeJsonParser);
 app.use('/api/leads/import', largeJsonParser);
+app.use('/api/suite-ext/sessions/import-binary', largeJsonParser);
+app.use('/api/suite-ext/media-templates', largeJsonParser);
 
 app.use('/api/platform', createPlatformRouter());
 app.use('/api/accounts-hub', createAccountsHubRouter());
 app.use('/api/ops', createOperationsRouter());
 app.use('/api/scraper-hub', createScraperRouter());
 app.use('/api/growth-hub', createGrowthRouter());
+app.use('/api/suite-ext', createSuiteExtensionsRouter());
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;

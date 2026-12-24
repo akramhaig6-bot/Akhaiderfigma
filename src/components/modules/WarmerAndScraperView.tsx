@@ -18,6 +18,9 @@ import {
   ScraperRecipientTargetsPanel,
   ScraperSettingsPanel,
 } from './scraper/ScraperTargetsAndSettingsPanels';
+import { GroupScenariosPanel } from './suite/GroupScenariosPanel';
+import { KeywordMonitorPanel } from './suite/KeywordMonitorPanel';
+import { DiscoveryGeoPanel } from './suite/DiscoveryGeoPanel';
 import { buildBomCsv, type ExtendedExtractionMode } from '../../engine/scraperLogic';
 import type {
   AudienceLead,
@@ -247,6 +250,7 @@ export const WarmerAndScraperView: React.FC<WarmerAndScraperViewProps> = ({
               { id: 'auto-browse', label: '3.1 سجل التسخين' },
               { id: 'mesh-chat', label: '3.2 الربط البيني' },
               { id: 'identity', label: '3.3 مؤشر الثقة' },
+              { id: 'scenarios', label: '3.4 سيناريوهات المحادثات' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -262,7 +266,9 @@ export const WarmerAndScraperView: React.FC<WarmerAndScraperViewProps> = ({
           </div>
         </div>
 
-        {accounts.length === 0 ? (
+        {subModule === 'scenarios' ? (
+          <GroupScenariosPanel accounts={accounts} />
+        ) : accounts.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="text-sm text-slate-600">
               لا توجد حسابات تيليغرام مسجلة في قاعدة البيانات لعرض أو تحديث جاهزيتها.
@@ -914,6 +920,8 @@ export const WarmerAndScraperView: React.FC<WarmerAndScraperViewProps> = ({
             { id: 'jobs', label: '5.7 طابور المهام' },
             { id: 'cleaner-exports', label: '5.8 المنظّف والصادرات' },
             { id: 'settings', label: '5.9 الإعدادات' },
+            { id: 'keyword-monitor', label: '5.10 مراقب الكلمات' },
+            { id: 'discovery-geo', label: '5.11 الجغرافي والـ Bio' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1875,6 +1883,14 @@ export const WarmerAndScraperView: React.FC<WarmerAndScraperViewProps> = ({
       )}
 
       {subModule === 'settings' && <ScraperSettingsPanel />}
+
+      {subModule === 'keyword-monitor' && (
+        <KeywordMonitorPanel accounts={accounts} databases={scraperDbs} />
+      )}
+
+      {subModule === 'discovery-geo' && (
+        <DiscoveryGeoPanel accounts={accounts} databases={scraperDbs} />
+      )}
     </div>
   );
 };

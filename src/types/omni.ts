@@ -28,7 +28,8 @@ export type ExtractionMode =
   | 'my_dialogs'
   | 'forum_topics'
   | 'bulk_urls'
-  | 'repliers_forwarders';
+  | 'repliers_forwarders'
+  | 'bio_keyword';
 
 export type LastSeenWindow = 'online' | '24h' | '3d' | 'week' | 'month' | 'recently' | 'long_ago' | 'hidden' | 'all';
 

@@ -39,6 +39,10 @@ const PlatformView = lazyWithRetry(() => import('./components/modules/PlatformVi
 const WarmerAndScraperView = lazyWithRetry(() => import('./components/modules/WarmerAndScraperView').then((m) => ({ default: m.WarmerAndScraperView })));
 const BatchCreatorPanel = lazyWithRetry(() => import('./components/modules/ops/BatchCreatorPanel').then((m) => ({ default: m.BatchCreatorPanel })));
 const PlatformIntegrationsPanel = lazyWithRetry(() => import('./components/modules/ops/PlatformIntegrationsPanel').then((m) => ({ default: m.PlatformIntegrationsPanel })));
+const AdminInvitePanel = lazyWithRetry(() => import('./components/modules/suite/AdminInvitePanel').then((m) => ({ default: m.AdminInvitePanel })));
+const MediaTemplatesPanel = lazyWithRetry(() => import('./components/modules/suite/MediaTemplatesPanel').then((m) => ({ default: m.MediaTemplatesPanel })));
+const StoriesClonerPanel = lazyWithRetry(() => import('./components/modules/suite/StoriesClonerPanel').then((m) => ({ default: m.StoriesClonerPanel })));
+const ClonerMirrorPanel = lazyWithRetry(() => import('./components/modules/suite/ClonerMirrorPanel').then((m) => ({ default: m.ClonerMirrorPanel })));
 import { MODULES, resolveModuleSelection } from './data/navigation';
 import {
   apiFetch,
@@ -837,9 +841,14 @@ export default function App() {
               {activeModule === 'adder' &&
                 (currentSub.id === 'auto-join-leave'
                   ? renderGrowth('auto-join-leave')
-                  : renderAdderEngine(currentSub.id))}
+                  : currentSub.id === 'admin-invite'
+                    ? <AdminInvitePanel accounts={state.accounts} />
+                    : renderAdderEngine(currentSub.id))}
 
-              {activeModule === 'messaging' && renderOutreach(currentSub.id)}
+              {activeModule === 'messaging' &&
+                (currentSub.id === 'media-notes'
+                  ? <MediaTemplatesPanel accounts={state.accounts} />
+                  : renderOutreach(currentSub.id))}
 
               {activeModule === 'publishing' &&
                 (currentSub.id === 'scheduler' ? (
@@ -873,6 +882,8 @@ export default function App() {
                       ? renderGrowth('views-reactions', 'scheduler')
                       : renderInfrastructure('scheduler', true)}
                   </div>
+                ) : currentSub.id === 'stories-cloner' ? (
+                  <StoriesClonerPanel accounts={state.accounts} />
                 ) : (
                   renderGrowth('views-reactions', 'boost')
                 ))}
@@ -889,7 +900,10 @@ export default function App() {
                     onRefreshState={refreshState}
                   />
                 ) : (
-                  renderAdderEngine('group-cloner')
+                  <div className="space-y-6">
+                    {renderAdderEngine('group-cloner')}
+                    <ClonerMirrorPanel accounts={state.accounts} />
+                  </div>
                 ))}
 
               {activeModule === 'campaign_orchestrator' && renderCommandCenter(currentSub.id)}

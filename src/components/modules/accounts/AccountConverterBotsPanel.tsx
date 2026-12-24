@@ -16,6 +16,7 @@ import {
 import { ACCOUNT_ROLES_META } from '../../../engine/accountVaultLogic';
 import { convertSessionInputToGramJs } from '../../../engine/omniLogic';
 import { apiFetch } from '../../../lib/apiClient';
+import { BinarySessionTDataCard } from '../suite/BinarySessionTDataCard';
 import type {
   AccountFolder,
   AccountPool,
@@ -563,7 +564,10 @@ export const AccountConverterBotsPanel: React.FC<AccountConverterBotsPanelProps>
         </div>
       )}
 
-      {/* 1. Bidirectional Session Converter */}
+      {/* 1. Real Binary TData & SQLite Session Import/Export */}
+      <BinarySessionTDataCard accounts={accounts} onRefreshState={onRefreshState} />
+
+      {/* 2. Bidirectional Session Converter */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>

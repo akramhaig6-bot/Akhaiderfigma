@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Cpu, Download, Layers, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { getFingerprintPlatformDefaults, type FingerprintPlatform } from '../../engine/accountVaultLogic';
 import { apiFetch } from '../../lib/apiClient';
+import { GeoFingerprintGeneratorCard } from './suite/GeoFingerprintGeneratorCard';
 import type { DeviceFingerprintRecord } from '../../types/omni';
 
 interface FingerprintsDbPanelProps {
@@ -190,6 +191,7 @@ export const FingerprintsDbPanel: React.FC<FingerprintsDbPanelProps> = ({ finger
 
   return (
     <div className="space-y-4">
+      <GeoFingerprintGeneratorCard onRefreshState={onRefreshState} />
       <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-base font-semibold text-slate-900">

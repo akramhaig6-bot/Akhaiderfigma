@@ -24,7 +24,8 @@ export type ExtendedExtractionMode =
   | 'my_dialogs'
   | 'forum_topics'
   | 'bulk_urls'
-  | 'repliers_forwarders';
+  | 'repliers_forwarders'
+  | 'bio_keyword';
 
 export interface ScrapeModeMeta {
   id: ExtendedExtractionMode;
@@ -50,6 +51,7 @@ export const SCRAPE_MODE_CATALOG: ScrapeModeMeta[] = [
   { id: 'forum_topics', label: 'موضوعات المنتديات', description: 'استخراج المشاركين داخل مواضيع المجموعات المنتديات', requiresJoin: true, supportsTimeWindow: true },
   { id: 'bulk_urls', label: 'قائمة روابط دفعة واحدة', description: 'معالجة عدة روابط أو معرفات في مهمة مجدولة واحدة', requiresJoin: true, requiresMultipleTargets: true },
   { id: 'repliers_forwarders', label: 'المردّدون والمحوّلون', description: 'استخراج كاتبي الردود ومصدري التحويلات المتاحين (تقييد MTProto على القنوات الخاصة/الخصوصية)', requiresJoin: true, supportsTimeWindow: true },
+  { id: 'bio_keyword', label: 'بحث بالكلمات داخل الـ Bio', description: 'جلب الأعضاء وإثراء السيرة الذاتية ثم فلترة المطابقات داخل نص الـ Bio', requiresJoin: false, requiresKeyword: true },
 ];
 
 export type CsvDelimiter = ',' | ';' | '\t';
