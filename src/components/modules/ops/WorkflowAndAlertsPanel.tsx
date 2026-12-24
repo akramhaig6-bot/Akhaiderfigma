@@ -386,21 +386,30 @@ export const WorkflowAndAlertsPanel: React.FC = () => {
             onSubmit={async (e) => {
               e.preventDefault();
               if (!alertTitle.trim() || !alertMessage.trim()) return;
-              const r = await apiFetch('/api/ops/alerts', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  title: alertTitle,
-                  message: alertMessage,
-                  severity: alertSeverity,
-                  category: alertCategory,
-                }),
-              });
-              if (r.ok) {
-                setAlerts((await r.json()).alerts ?? []);
+              setErrorMsg('');
+              setNotice('');
+              try {
+                const r = await apiFetch('/api/ops/alerts', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    title: alertTitle,
+                    message: alertMessage,
+                    severity: alertSeverity,
+                    category: alertCategory,
+                  }),
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                  setErrorMsg(d.error || 'تعذر تسجيل التنبيه التشغيلي.');
+                  return;
+                }
+                setAlerts(d.alerts ?? []);
                 setAlertTitle('');
                 setAlertMessage('');
                 setNotice('تم تسجيل التنبيه التشغيلي بنجاح.');
+              } catch {
+                setErrorMsg('تعذر الاتصال بالخادم أثناء تسجيل التنبيه.');
               }
             }}
             className="grid grid-cols-2 gap-2 text-xs p-2.5 rounded-lg bg-slate-50 border border-slate-200"

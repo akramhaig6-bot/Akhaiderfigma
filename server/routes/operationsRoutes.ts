@@ -644,11 +644,15 @@ export function createOperationsRouter() {
     return res.json({ id, links: opsRepo.listInviteLinks() });
   });
   router.get('/growth/invite-links/:id/qr', async (req, res) => {
-    const links = opsRepo.listInviteLinks() as Array<{ id: string; url: string; label: string }>;
-    const hit = links.find((l) => l.id === req.params.id);
-    if (!hit) return res.status(404).json({ error: 'رابط الدعوة غير موجود.' });
-    const dataUrl = await QRCode.toDataURL(hit.url, { width: 240, margin: 1 });
-    return res.json({ id: hit.id, label: hit.label, url: hit.url, qrDataUrl: dataUrl });
+    try {
+      const links = opsRepo.listInviteLinks() as Array<{ id: string; url: string; label: string }>;
+      const hit = links.find((l) => l.id === req.params.id);
+      if (!hit) return res.status(404).json({ error: 'رابط الدعوة غير موجود.' });
+      const dataUrl = await QRCode.toDataURL(hit.url, { width: 240, margin: 1 });
+      return res.json({ id: hit.id, label: hit.label, url: hit.url, qrDataUrl: dataUrl });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'تعذر توليد رمز QR للرابط.' });
+    }
   });
   router.post('/growth/invite-links/:id/stats', (req, res) => {
     const ok = opsRepo.updateInviteLinkStats(req.params.id, req.body ?? {});
@@ -955,6 +959,7 @@ export function createOperationsRouter() {
     return res.json({ id, workflows: opsRepo.listWorkflowChains() });
   });
   router.post('/workflows/:id/run', async (req, res) => {
+    try {
     const wf = (opsRepo.listWorkflowChains() as Array<{ id: string; name: string; steps: Array<{ kind: string; label: string }> }>).find((w) => w.id === req.params.id);
     if (!wf) return res.status(404).json({ error: 'سلسلة العمل غير موجودة.' });
     const trace: Array<{ kind: string; label: string; ok: boolean; deferred?: boolean; status?: 'ok' | 'deferred' | 'failed'; detail: string }> = [];
@@ -1166,6 +1171,9 @@ export function createOperationsRouter() {
     opsRepo.recordWorkflowRun(wf.id, summary);
     appendLogEntry('System', 'ops', `تشغيل سلسلة العمل «${wf.name}»: ${summary}`, halted || deferredCount > 0 ? 'warning' : 'info');
     return res.json({ ok: !halted, halted, deferredCount, executedCount, summary, trace, workflows: opsRepo.listWorkflowChains() });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'تعذر تشغيل سلسلة العمل.' });
+    }
   });
   router.delete('/workflows/:id', (req, res) => {
     opsRepo.deleteWorkflowChain(req.params.id);
@@ -1599,19 +1607,23 @@ export function createOperationsRouter() {
     return res.json({ settings: updated });
   });
   router.post('/platform/notifications/test', async (req, res) => {
-    if (!requireOwnerOrAdmin(req, res, 'ops.notifications.test')) return;
-    const s = opsRepo.getNotificationSettings();
-    const token = opsRepo.getUnsealedNotificationBotToken();
-    if (!token || !s.telegramChatId) {
-      return res.status(400).json({ error: 'أدخل توكن بوت تيليغرام ومعرف المحادثة (chat_id) واحفظ الإعدادات أولاً.' });
+    try {
+      if (!requireOwnerOrAdmin(req, res, 'ops.notifications.test')) return;
+      const s = opsRepo.getNotificationSettings();
+      const token = opsRepo.getUnsealedNotificationBotToken();
+      if (!token || !s.telegramChatId) {
+        return res.status(400).json({ error: 'أدخل توكن بوت تيليغرام ومعرف المحادثة (chat_id) واحفظ الإعدادات أولاً.' });
+      }
+      const out = await sendTelegramAlertMessage({
+        botToken: token,
+        chatId: s.telegramChatId,
+        text: `✅ رسالة اختبار من Ak-TeleHup\nقناة التنبيهات الخارجية متصلة وتعمل بنجاح (${new Date().toISOString()}).`,
+      });
+      if (!out.ok) return res.status(400).json({ error: out.error });
+      return res.json({ ok: true });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'تعذر إرسال رسالة الاختبار.' });
     }
-    const out = await sendTelegramAlertMessage({
-      botToken: token,
-      chatId: s.telegramChatId,
-      text: `✅ رسالة اختبار من Ak-TeleHup\nقناة التنبيهات الخارجية متصلة وتعمل بنجاح (${new Date().toISOString()}).`,
-    });
-    if (!out.ok) return res.status(400).json({ error: out.error });
-    return res.json({ ok: true });
   });
   router.post('/platform/retention/prune-now', (req, res) => {
     if (!requireOwnerOrAdmin(req, res, 'ops.retention.prune')) return;

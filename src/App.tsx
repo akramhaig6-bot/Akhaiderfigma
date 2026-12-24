@@ -2,20 +2,43 @@ import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { SidebarNav } from './components/SidebarNav';
 import { TopCommandBar } from './components/TopCommandBar';
+import { CommandCenterView } from './components/modules/CommandCenterView';
 import { OperatorAuthModal } from './components/modules/OperatorAuthModal';
 
-const AccountVaultView = lazy(() => import('./components/modules/AccountVaultView').then((m) => ({ default: m.AccountVaultView })));
-const AdderEngineView = lazy(() => import('./components/modules/AdderEngineView').then((m) => ({ default: m.AdderEngineView })));
-const AnalyticsView = lazy(() => import('./components/modules/AnalyticsView').then((m) => ({ default: m.AnalyticsView })));
-const AudienceLabView = lazy(() => import('./components/modules/AudienceLabView').then((m) => ({ default: m.AudienceLabView })));
-const CommandCenterView = lazy(() => import('./components/modules/CommandCenterView').then((m) => ({ default: m.CommandCenterView })));
-const GrowthBoostView = lazy(() => import('./components/modules/GrowthBoostView').then((m) => ({ default: m.GrowthBoostView })));
-const InfrastructureView = lazy(() => import('./components/modules/InfrastructureView').then((m) => ({ default: m.InfrastructureView })));
-const OutreachInboxView = lazy(() => import('./components/modules/OutreachInboxView').then((m) => ({ default: m.OutreachInboxView })));
-const PlatformView = lazy(() => import('./components/modules/PlatformView').then((m) => ({ default: m.PlatformView })));
-const WarmerAndScraperView = lazy(() => import('./components/modules/WarmerAndScraperView').then((m) => ({ default: m.WarmerAndScraperView })));
-const BatchCreatorPanel = lazy(() => import('./components/modules/ops/BatchCreatorPanel').then((m) => ({ default: m.BatchCreatorPanel })));
-const PlatformIntegrationsPanel = lazy(() => import('./components/modules/ops/PlatformIntegrationsPanel').then((m) => ({ default: m.PlatformIntegrationsPanel })));
+function isDynamicImportError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError/i.test(
+    msg
+  );
+}
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      if (isDynamicImportError(err)) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return await factory();
+      }
+      throw err;
+    }
+  });
+}
+
+const AccountVaultView = lazyWithRetry(() => import('./components/modules/AccountVaultView').then((m) => ({ default: m.AccountVaultView })));
+const AdderEngineView = lazyWithRetry(() => import('./components/modules/AdderEngineView').then((m) => ({ default: m.AdderEngineView })));
+const AnalyticsView = lazyWithRetry(() => import('./components/modules/AnalyticsView').then((m) => ({ default: m.AnalyticsView })));
+const AudienceLabView = lazyWithRetry(() => import('./components/modules/AudienceLabView').then((m) => ({ default: m.AudienceLabView })));
+const GrowthBoostView = lazyWithRetry(() => import('./components/modules/GrowthBoostView').then((m) => ({ default: m.GrowthBoostView })));
+const InfrastructureView = lazyWithRetry(() => import('./components/modules/InfrastructureView').then((m) => ({ default: m.InfrastructureView })));
+const OutreachInboxView = lazyWithRetry(() => import('./components/modules/OutreachInboxView').then((m) => ({ default: m.OutreachInboxView })));
+const PlatformView = lazyWithRetry(() => import('./components/modules/PlatformView').then((m) => ({ default: m.PlatformView })));
+const WarmerAndScraperView = lazyWithRetry(() => import('./components/modules/WarmerAndScraperView').then((m) => ({ default: m.WarmerAndScraperView })));
+const BatchCreatorPanel = lazyWithRetry(() => import('./components/modules/ops/BatchCreatorPanel').then((m) => ({ default: m.BatchCreatorPanel })));
+const PlatformIntegrationsPanel = lazyWithRetry(() => import('./components/modules/ops/PlatformIntegrationsPanel').then((m) => ({ default: m.PlatformIntegrationsPanel })));
 import { MODULES, resolveModuleSelection } from './data/navigation';
 import {
   apiFetch,
@@ -79,7 +102,13 @@ class AppErrorBoundary extends React.Component<
           <p className="text-xs text-rose-800">{this.state.message}</p>
           <button
             type="button"
-            onClick={() => this.setState({ hasError: false, message: '' })}
+            onClick={() => {
+              if (isDynamicImportError(this.state.message)) {
+                window.location.reload();
+                return;
+              }
+              this.setState({ hasError: false, message: '' });
+            }}
             className="min-h-[38px] px-4 rounded-lg bg-slate-900 text-white text-xs font-semibold"
           >
             إعادة المحاولة
@@ -161,6 +190,7 @@ export default function App() {
   const [activeSubModule, setActiveSubModule] = useState<string>('overview');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [sseGeneration, setSseGeneration] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -278,7 +308,7 @@ export default function App() {
       if (sseTimer) clearTimeout(sseTimer);
       es?.close();
     };
-  }, [refreshState, refreshTelemetry]);
+  }, [refreshState, refreshTelemetry, sseGeneration]);
 
   const currentMod = MODULES.find((m) => m.id === activeModule) ?? MODULES[0];
   const currentSub = currentMod.subModules.find((s) => s.id === activeSubModule) ?? currentMod.subModules[0];
@@ -321,6 +351,7 @@ export default function App() {
   const handleSwitchWorkspace = async (workspaceId: string) => {
     setActionError('');
     setActiveWorkspaceId(workspaceId);
+    setSseGeneration((g) => g + 1);
     try {
       await refreshState();
     } catch (err) {
@@ -855,6 +886,7 @@ export default function App() {
                   <BatchCreatorPanel
                     accounts={state.accounts}
                     onGoToVault={() => handleSelectNavigation('accounts_hub', 'sessions')}
+                    onRefreshState={refreshState}
                   />
                 ) : (
                   renderAdderEngine('group-cloner')
@@ -910,7 +942,10 @@ export default function App() {
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         operatorContext={state.operatorContext}
-        onAuthChanged={refreshState}
+        onAuthChanged={async () => {
+          setSseGeneration((g) => g + 1);
+          await refreshState();
+        }}
       />
     </div>
   );

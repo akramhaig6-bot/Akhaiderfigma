@@ -678,9 +678,14 @@ export const AccountConverterBotsPanel: React.FC<AccountConverterBotsPanelProps>
               <option value="JSON">JSON + 2FA + Fingerprint</option>
               <option value="TData">TData Bundle</option>
               <option value="StringSession">GramJS StringSession</option>
-              <option value="Telethon" disabled>Telethon (غير مدعوم للتصدير المباشر)</option>
-              <option value="Pyrogram" disabled>Pyrogram (غير مدعوم للتصدير المباشر)</option>
+              <option value="Telethon">Telethon StringSession</option>
+              <option value="Pyrogram">Pyrogram v2 StringSession</option>
             </select>
+            {convTargetFormat === 'Pyrogram' && (
+              <p className="text-[10px] text-slate-500 mt-1">
+                يُصدَّر بتنسيق Pyrogram v2 القياسي (271 بايت) متضمناً DC ومفتاح المصادقة و API ID المربوط (user_id=0 حتى أول اتصال).
+              </p>
+            )}
           </div>
           <div className="flex items-end">
             <button

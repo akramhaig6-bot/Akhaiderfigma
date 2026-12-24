@@ -182,6 +182,80 @@ export function convertSessionInputToGramJs(
   throw new Error('تعذر فك تشفير صيغة الجلسة — تأكد من صحة StringSession أو اختر الصيغة المطابقة.');
 }
 
+function encodeBase64Url(bytes: Uint8Array, withPadding: boolean): string {
+  const b64 = encodeBase64Standard(bytes).replace(/\+/g, '-').replace(/\//g, '_');
+  return withPadding ? b64 : b64.replace(/=+$/, '');
+}
+
+/**
+ * Converts a GramJS StringSession ('1' + base64(dc(1) + ip(4|16) + port(2) + authKey(256)))
+ * into Telethon StringSession (version '1' + URL-safe base64 with padding) or
+ * Pyrogram v2 StringSession (271-byte big-endian struct, URL-safe base64 without padding).
+ */
+export function convertGramJsSessionToFormat(
+  gramJsSession: string,
+  targetFormat: 'StringSession' | 'Telethon' | 'Pyrogram',
+  options?: { apiId?: number; userId?: string | number | bigint; testMode?: boolean; isBot?: boolean }
+): { payload: string; dcId: number; byteLength: number } {
+  const normalized = convertSessionInputToGramJs(gramJsSession, 'StringSession').sessionString;
+  if (!normalized.startsWith('1')) {
+    throw new Error('جلسة GramJS غير صالحة للتحويل.');
+  }
+  const rawBytes = decodeBase64Any(normalized.slice(1));
+  if (rawBytes.length !== 263 && rawBytes.length !== 275) {
+    throw new Error('طول بايتات جلسة GramJS غير مطابق للمعيار (263 أو 275 بايت).');
+  }
+  const dcId = rawBytes[0];
+  if (!Number.isInteger(dcId) || dcId < 1 || dcId > 5) {
+    throw new Error(`معرف مركز البيانات (DC ${dcId}) غير صالح.`);
+  }
+
+  if (targetFormat === 'StringSession') {
+    return { payload: normalized, dcId, byteLength: rawBytes.length };
+  }
+
+  if (targetFormat === 'Telethon') {
+    // Telethon StringSession uses identical binary layout to GramJS ('1' + urlsafe base64)
+    return {
+      payload: `1${encodeBase64Url(rawBytes, true)}`,
+      dcId,
+      byteLength: rawBytes.length,
+    };
+  }
+
+  // Pyrogram v2: struct.pack('>BI?256sQ?', dc_id, api_id, test_mode, auth_key, user_id, is_bot)
+  const ipLen = rawBytes.length === 275 ? 16 : 4;
+  const authKey = rawBytes.slice(1 + ipLen + 2, 1 + ipLen + 2 + 256);
+  if (authKey.length !== 256) {
+    throw new Error('مفتاح المصادقة (AuthKey) داخل الجلسة غير مكتمل (يلزم 256 بايت).');
+  }
+  const pyroBuf = new Uint8Array(271);
+  const view = new DataView(pyroBuf.buffer);
+  const apiIdNum = Number.isFinite(options?.apiId) && (options?.apiId as number) > 0 ? Math.floor(options!.apiId!) : 0;
+  let userIdBig = 0n;
+  if (options?.userId !== undefined && options.userId !== null && `${options.userId}`.trim() !== '') {
+    try {
+      userIdBig = BigInt(options.userId);
+      if (userIdBig < 0n) userIdBig = 0n;
+    } catch {
+      userIdBig = 0n;
+    }
+  }
+
+  pyroBuf[0] = dcId;
+  view.setUint32(1, apiIdNum >>> 0, false);
+  pyroBuf[5] = options?.testMode ? 1 : 0;
+  pyroBuf.set(authKey, 6);
+  view.setBigUint64(262, userIdBig, false);
+  pyroBuf[270] = options?.isBot ? 1 : 0;
+
+  return {
+    payload: encodeBase64Url(pyroBuf, false),
+    dcId,
+    byteLength: pyroBuf.length,
+  };
+}
+
 export function calculateTrustScore(input: TrustScoreInput): number {
   const hasExplicitProxy = input.proxyId !== undefined || input.residentialProxyMode !== undefined;
   return computeAccountHealthAndRisk({

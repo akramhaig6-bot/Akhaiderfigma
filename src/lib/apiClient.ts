@@ -1,8 +1,17 @@
 const WORKSPACE_STORAGE_KEY = 'ak_telehup_workspace_id';
 
 let inMemorySessionToken: string | null = null;
-let activeWorkspaceId =
-  typeof window !== 'undefined' ? window.localStorage.getItem(WORKSPACE_STORAGE_KEY) || 'ws-default' : 'ws-default';
+function readStoredWorkspaceId(): string {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem(WORKSPACE_STORAGE_KEY) || 'ws-default';
+    }
+  } catch {
+    // Fallback to default workspace when storage is blocked in restricted contexts
+  }
+  return 'ws-default';
+}
+let activeWorkspaceId = readStoredWorkspaceId();
 let interceptorInstalled = false;
 let authRequiredListener: (() => void) | null = null;
 let cachedNativeFetch: typeof window.fetch | null = null;
@@ -20,8 +29,12 @@ export function getActiveWorkspaceId(): string {
 
 export function setActiveWorkspaceId(wsId: string): void {
   activeWorkspaceId = wsId || 'ws-default';
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, activeWorkspaceId);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, activeWorkspaceId);
+    }
+  } catch {
+    // Keep active workspace in memory when storage is unavailable
   }
 }
 

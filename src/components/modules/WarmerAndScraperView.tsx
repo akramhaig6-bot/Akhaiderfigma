@@ -166,6 +166,7 @@ export const WarmerAndScraperView: React.FC<WarmerAndScraperViewProps> = ({
     Array<{ id: number; channel?: string; dateIso: string; text: string; translatedText?: string; views: number; hasMedia: boolean; mediaType?: string }>
   >([]);
   const [savedArchiveChannels, setSavedArchiveChannels] = useState<Array<{ channel: string; count: number; lastArchivedAt: string }>>([]);
+  const [confirmDeleteChannel, setConfirmDeleteChannel] = useState<string | null>(null);
   const [exportStatus, setExportStatus] = useState('');
 
   useEffect(() => {
@@ -1704,18 +1705,48 @@ export const WarmerAndScraperView: React.FC<WarmerAndScraperViewProps> = ({
                       >
                         {ch.channel} ({ch.count})
                       </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!window.confirm(`حذف أرشيف القناة ${ch.channel}؟`)) return;
-                          const r = await apiFetch(`/api/scraper-hub/archived-posts/${encodeURIComponent(ch.channel)}`, { method: 'DELETE' });
-                          if (r.ok) await loadArchivedPosts();
-                        }}
-                        className="text-rose-600 hover:text-rose-800 text-[11px] font-bold px-1"
-                        title="حذف أرشيف القناة"
-                      >
-                        ×
-                      </button>
+                      {confirmDeleteChannel === ch.channel ? (
+                        <span className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setArchiveErr('');
+                              try {
+                                const r = await apiFetch(`/api/scraper-hub/archived-posts/${encodeURIComponent(ch.channel)}`, { method: 'DELETE' });
+                                if (!r.ok) {
+                                  const d = await r.json().catch(() => ({}));
+                                  setArchiveErr(d.error || `تعذر حذف أرشيف القناة ${ch.channel}.`);
+                                } else {
+                                  setConfirmDeleteChannel(null);
+                                  await loadArchivedPosts();
+                                }
+                              } catch {
+                                setArchiveErr('تعذر الاتصال بالخادم أثناء حذف أرشيف القناة.');
+                              }
+                            }}
+                            className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold hover:bg-rose-700"
+                          >
+                            تأكيد
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteChannel(null)}
+                            className="px-1.5 py-0.5 rounded border border-slate-300 bg-white text-slate-600 text-[10px] font-medium hover:bg-slate-50"
+                          >
+                            إلغاء
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteChannel(ch.channel)}
+                          className="text-rose-600 hover:text-rose-800 text-[11px] font-bold px-1"
+                          title="حذف أرشيف القناة"
+                          aria-label={`حذف أرشيف القناة ${ch.channel}`}
+                        >
+                          ×
+                        </button>
+                      )}
                     </div>
                   ))}
                   <button

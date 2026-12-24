@@ -149,15 +149,19 @@ export const DataQualityPipelinePanel: React.FC<{ onRefreshState: () => Promise<
 
   const handleUndo = async (runId: string) => {
     setError('');
-    const res = await apiFetch(`/api/ops/data/pipeline/${runId}/undo`, { method: 'POST' });
-    const d = await res.json();
-    if (!res.ok) return setError(d.error || 'تعذر التراجع عن العملية.');
-    setRuns(d.runs ?? []);
-    const preserved = Number(d.preservedNewCount ?? 0);
-    setNotice(
-      `تم التراجع غير التدميري واستعادة ${d.restoredCount} سجلاً${preserved > 0 ? ` مع الاحتفاظ بـ ${preserved} سجل جديد أُضيف لاحقاً` : ''}.`
-    );
-    await onRefreshState();
+    try {
+      const res = await apiFetch(`/api/ops/data/pipeline/${runId}/undo`, { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return setError(d.error || 'تعذر التراجع عن العملية.');
+      setRuns(d.runs ?? []);
+      const preserved = Number(d.preservedNewCount ?? 0);
+      setNotice(
+        `تم التراجع غير التدميري واستعادة ${d.restoredCount} سجلاً${preserved > 0 ? ` مع الاحتفاظ بـ ${preserved} سجل جديد أُضيف لاحقاً` : ''}.`
+      );
+      await onRefreshState();
+    } catch {
+      setError('تعذر الاتصال بالخادم أثناء التراجع عن عملية التنظيف.');
+    }
   };
 
   const handleAddSegment = async (e: React.FormEvent) => {
@@ -198,21 +202,30 @@ export const DataQualityPipelinePanel: React.FC<{ onRefreshState: () => Promise<
   const handleAddSuppression = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supVal.trim()) return;
-    const res = await apiFetch('/api/ops/data/suppression', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        matchType: supType,
-        matchValue: supVal.trim(),
-        reason: supReason,
-        legalBasis: 'opt_out_request',
-      }),
-    });
-    if (res.ok) {
-      const d = await res.json();
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiFetch('/api/ops/data/suppression', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          matchType: supType,
+          matchValue: supVal.trim(),
+          reason: supReason,
+          legalBasis: 'opt_out_request',
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(d.error || 'تعذر إضافة العنصر إلى قائمة الاستبعاد الشاملة.');
+        return;
+      }
       setSuppressions(d.entries ?? []);
       setSupVal('');
+      setNotice('تمت إضافة القيد إلى قائمة الاستبعاد الشاملة.');
       await onRefreshState();
+    } catch {
+      setError('تعذر الاتصال بالخادم أثناء تحديث قائمة الاستبعاد.');
     }
   };
 
@@ -411,8 +424,18 @@ export const DataQualityPipelinePanel: React.FC<{ onRefreshState: () => Promise<
                 <button
                   type="button"
                   onClick={async () => {
-                    const r = await apiFetch(`/api/ops/data/segments/${s.id}`, { method: 'DELETE' });
-                    if (r.ok) setSegments((await r.json()).segments ?? []);
+                    setError('');
+                    try {
+                      const r = await apiFetch(`/api/ops/data/segments/${s.id}`, { method: 'DELETE' });
+                      const d = await r.json().catch(() => ({}));
+                      if (!r.ok) {
+                        setError(d.error || `تعذر حذف الشريحة «${s.name}».`);
+                        return;
+                      }
+                      setSegments(d.segments ?? []);
+                    } catch {
+                      setError('تعذر الاتصال بالخادم أثناء حذف الشريحة.');
+                    }
                   }}
                   className="text-slate-400 hover:text-rose-600"
                   aria-label={`حذف ${s.name}`}
@@ -450,8 +473,18 @@ export const DataQualityPipelinePanel: React.FC<{ onRefreshState: () => Promise<
                 <button
                   type="button"
                   onClick={async () => {
-                    const r = await apiFetch(`/api/ops/data/suppression/${s.id}`, { method: 'DELETE' });
-                    if (r.ok) setSuppressions((await r.json()).entries ?? []);
+                    setError('');
+                    try {
+                      const r = await apiFetch(`/api/ops/data/suppression/${s.id}`, { method: 'DELETE' });
+                      const d = await r.json().catch(() => ({}));
+                      if (!r.ok) {
+                        setError(d.error || `تعذر حذف القيد «${s.match_value}».`);
+                        return;
+                      }
+                      setSuppressions(d.entries ?? []);
+                    } catch {
+                      setError('تعذر الاتصال بالخادم أثناء حذف قيد الاستبعاد.');
+                    }
                   }}
                   className="text-slate-400 hover:text-rose-600"
                   aria-label={`حذف ${s.match_value}`}
@@ -507,18 +540,23 @@ export const DataQualityPipelinePanel: React.FC<{ onRefreshState: () => Promise<
             onSubmit={async (e) => {
               e.preventDefault();
               if (!eraseVal.trim()) return;
-              const r = await apiFetch('/api/ops/data/erase', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ targetType: eraseType, targetValue: eraseVal.trim(), reason: 'طلب محو بيانات' }),
-              });
-              const d = await r.json();
-              if (!r.ok) return setError(d.error || 'تعذر تنفيذ طلب المحو.');
-              setErasureLog(d.log ?? []);
-              setSuppressions(d.suppressionEntries ?? []);
-              setEraseVal('');
-              setNotice(`تم تنفيذ الحق في المحو وحُذف ${d.removedLeadsCount} سجل وأُضيف إلى قائمة الاستبعاد الدائمة.`);
-              await onRefreshState();
+              setError('');
+              try {
+                const r = await apiFetch('/api/ops/data/erase', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ targetType: eraseType, targetValue: eraseVal.trim(), reason: 'طلب محو بيانات' }),
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) return setError(d.error || 'تعذر تنفيذ طلب المحو.');
+                setErasureLog(d.log ?? []);
+                setSuppressions(d.suppressionEntries ?? []);
+                setEraseVal('');
+                setNotice(`تم تنفيذ الحق في المحو وحُذف ${d.removedLeadsCount} سجل وأُضيف إلى قائمة الاستبعاد الدائمة.`);
+                await onRefreshState();
+              } catch {
+                setError('تعذر الاتصال بالخادم أثناء تنفيذ طلب المحو.');
+              }
             }}
             className="grid grid-cols-3 gap-2 text-xs"
           >

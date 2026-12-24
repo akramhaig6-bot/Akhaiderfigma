@@ -70,56 +70,69 @@ export const GrowthDestinationsPanel: React.FC<{ accounts: TelegramAccount[] }> 
   const addDest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const r = await apiFetch('/api/ops/growth/destinations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), handle: handle.trim(), chatType, memberCount: members, rotateAfterMembers: rotateAt }),
-    });
-    if (r.ok) {
-      const data = await r.json();
-      const putRes = await apiFetch(`/api/growth-hub/destinations/${data.id}`, {
-        method: 'PUT',
+    setNotice('');
+    try {
+      const r = await apiFetch('/api/ops/growth/destinations', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          priority,
-          groupName,
-          rotateAfterMembers: rotateAt,
-          dailyAddLimit,
-          tags: tagsCsv.split(',').map((t) => t.trim()).filter(Boolean),
-        }),
+        body: JSON.stringify({ title: title.trim(), handle: handle.trim(), chatType, memberCount: members, rotateAfterMembers: rotateAt }),
       });
-      await load();
-      setTitle(''); setHandle(''); setMembers(0); setRotateAt(0); setGroupName(''); setTagsCsv('');
-      setNotice(putRes.ok ? 'تم حفظ الوجهة وقواعد السعة والتدوير.' : 'تم إنشاء الوجهة لكن تعذر حفظ بعض خصائص السعة.');
-    } else {
-      const d = await r.json().catch(() => ({}));
-      setNotice(d.error || 'تعذر إضافة الوجهة.');
+      if (r.ok) {
+        const data = await r.json();
+        const putRes = await apiFetch(`/api/growth-hub/destinations/${data.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            priority,
+            groupName,
+            rotateAfterMembers: rotateAt,
+            dailyAddLimit,
+            tags: tagsCsv.split(',').map((t) => t.trim()).filter(Boolean),
+          }),
+        });
+        await load();
+        setTitle(''); setHandle(''); setMembers(0); setRotateAt(0); setGroupName(''); setTagsCsv('');
+        setNotice(putRes.ok ? 'تم حفظ الوجهة وقواعد السعة والتدوير.' : 'تم إنشاء الوجهة لكن تعذر حفظ بعض خصائص السعة.');
+      } else {
+        const d = await r.json().catch(() => ({}));
+        setNotice(d.error || 'تعذر إضافة الوجهة.');
+      }
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء إضافة الوجهة.');
     }
   };
 
   const inspectLive = async (id: string) => {
     setNotice('');
-    const r = await apiFetch(`/api/growth-hub/destinations/${id}/inspect-live`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accountId: activeAcc }),
-    });
-    const d = await r.json();
-    if (r.ok) {
-      setDests(d.destinations ?? []);
-      setNotice(`فحص حي: ${d.live.memberCount} عضو · إضافة أعضاء: ${d.live.canAddMembers ? 'مسموح' : 'غير مسموح'} · منشورات: ${d.live.postsCount}`);
-    } else setNotice(d.error || 'تعذر الفحص الحي.');
+    try {
+      const r = await apiFetch(`/api/growth-hub/destinations/${id}/inspect-live`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: activeAcc }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setDests(d.destinations ?? []);
+        setNotice(`فحص حي: ${d.live.memberCount} عضو · إضافة أعضاء: ${d.live.canAddMembers ? 'مسموح' : 'غير مسموح'} · منشورات: ${d.live.postsCount}`);
+      } else setNotice(d.error || 'تعذر الفحص الحي.');
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء الفحص الحي.');
+    }
   };
 
   const cleanService = async (id: string) => {
     setNotice('');
-    const r = await apiFetch(`/api/growth-hub/destinations/${id}/clean-service`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accountId: activeAcc, scanLimit: 100 }),
-    });
-    const d = await r.json();
-    setNotice(r.ok ? `تم تنظيف ${d.deleted} رسالة خدمة من أصل ${d.scanned} رسالة.` : d.error || 'تعذر التنظيف.');
+    try {
+      const r = await apiFetch(`/api/growth-hub/destinations/${id}/clean-service`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: activeAcc, scanLimit: 100 }),
+      });
+      const d = await r.json().catch(() => ({}));
+      setNotice(r.ok ? `تم تنظيف ${d.deleted} رسالة خدمة من أصل ${d.scanned} رسالة.` : d.error || 'تعذر التنظيف.');
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء تنظيف رسائل الخدمة.');
+    }
   };
 
   return (
@@ -191,8 +204,18 @@ export const GrowthDestinationsPanel: React.FC<{ accounts: TelegramAccount[] }> 
                   type="button"
                   aria-label={`حذف ${d.title}`}
                   onClick={async () => {
-                    const r = await apiFetch(`/api/ops/growth/destinations/${d.id}`, { method: 'DELETE' });
-                    if (r.ok) await load();
+                    try {
+                      const r = await apiFetch(`/api/ops/growth/destinations/${d.id}`, { method: 'DELETE' });
+                      if (!r.ok) {
+                        const data = await r.json().catch(() => ({}));
+                        setNotice(data.error || `تعذر حذف الوجهة «${d.title}».`);
+                        return;
+                      }
+                      await load();
+                      setNotice(`تم حذف الوجهة «${d.title}».`);
+                    } catch {
+                      setNotice('تعذر الاتصال بالخادم أثناء حذف الوجهة.');
+                    }
                   }}
                   className="h-8 w-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-rose-700 hover:bg-rose-50"
                 >
@@ -271,24 +294,28 @@ export const GrowthDestinationsPanel: React.FC<{ accounts: TelegramAccount[] }> 
               <button
                 type="button"
                 onClick={async () => {
-                  const r = await apiFetch(`/api/growth-hub/destinations/${editingDest.id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      priority: editingDest.priority ?? 5,
-                      dailyAddLimit: editingDest.daily_add_limit ?? 150,
-                      rotateAfterMembers: editingDest.rotate_after_members ?? 0,
-                      groupName: editingDest.group_name ?? '',
-                      rotateTargetId: editingDest.rotate_target_id || null,
-                    }),
-                  });
-                  if (r.ok) {
-                    await load();
-                    setEditingDest(null);
-                    setNotice('تم تحديث إعدادات الوجهة ووجهة التدوير التلقائي.');
-                  } else {
-                    const d = await r.json().catch(() => ({}));
-                    setNotice(d.error || 'تعذر حفظ تعديلات الوجهة.');
+                  try {
+                    const r = await apiFetch(`/api/growth-hub/destinations/${editingDest.id}`, {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        priority: editingDest.priority ?? 5,
+                        dailyAddLimit: editingDest.daily_add_limit ?? 150,
+                        rotateAfterMembers: editingDest.rotate_after_members ?? 0,
+                        groupName: editingDest.group_name ?? '',
+                        rotateTargetId: editingDest.rotate_target_id || null,
+                      }),
+                    });
+                    if (r.ok) {
+                      await load();
+                      setEditingDest(null);
+                      setNotice('تم تحديث إعدادات الوجهة ووجهة التدوير التلقائي.');
+                    } else {
+                      const d = await r.json().catch(() => ({}));
+                      setNotice(d.error || 'تعذر حفظ تعديلات الوجهة.');
+                    }
+                  } catch {
+                    setNotice('تعذر الاتصال بالخادم أثناء حفظ تعديلات الوجهة.');
                   }
                 }}
                 className="h-9 px-4 rounded-lg bg-sky-600 text-white font-semibold"
@@ -349,66 +376,87 @@ export const GrowthMethodsAndLinksPanel: React.FC<{ accounts: TelegramAccount[] 
   const saveLocalLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!label.trim() || !url.trim()) return;
-    const r = await apiFetch('/api/ops/growth/invite-links', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label, url, sourceTag, memberLimit, expiresAt: expiresAt || undefined, requiresApproval }),
-    });
-    if (r.ok) {
-      const d = await r.json();
-      const putRes = await apiFetch(`/api/growth-hub/invite-links/${d.id}`, {
-        method: 'PUT',
+    setNotice('');
+    try {
+      const r = await apiFetch('/api/ops/growth/invite-links', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ campaignTag, forcedSubChannel, memberLimit, expiresAt: expiresAt || null, requiresApproval }),
+        body: JSON.stringify({ label, url, sourceTag, memberLimit, expiresAt: expiresAt || undefined, requiresApproval }),
       });
-      await load();
-      setLabel(''); setUrl(''); setSourceTag(''); setCampaignTag(''); setForcedSubChannel('');
-      setNotice(putRes.ok ? 'تم حفظ رابط الدعوة بكامل خصائصه.' : 'تم إنشاء الرابط لكن تعذر حفظ بعض خصائص التتبع.');
-    } else {
-      const d = await r.json().catch(() => ({}));
-      setNotice(d.error || 'تعذر حفظ رابط الدعوة.');
+      if (r.ok) {
+        const d = await r.json();
+        const putRes = await apiFetch(`/api/growth-hub/invite-links/${d.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ campaignTag, forcedSubChannel, memberLimit, expiresAt: expiresAt || null, requiresApproval }),
+        });
+        await load();
+        setLabel(''); setUrl(''); setSourceTag(''); setCampaignTag(''); setForcedSubChannel('');
+        setNotice(putRes.ok ? 'تم حفظ رابط الدعوة بكامل خصائصه.' : 'تم إنشاء الرابط لكن تعذر حفظ بعض خصائص التتبع.');
+      } else {
+        const d = await r.json().catch(() => ({}));
+        setNotice(d.error || 'تعذر حفظ رابط الدعوة.');
+      }
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء حفظ رابط الدعوة.');
     }
   };
 
   const createLiveLink = async () => {
     if (!activeAcc || !liveTarget.trim()) return;
-    const r = await apiFetch('/api/growth-hub/invite-links/create-live', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        accountId: activeAcc,
-        destinationId: liveDestId || undefined,
-        targetGroup: liveTarget.trim(),
-        label: label.trim() || `رابط ${sourceTag || 'جديد'}`,
-        sourceTag,
-        campaignTag,
-        requestNeeded: requiresApproval,
-        usageLimit: memberLimit,
-        expiresDays: 30,
-      }),
-    });
-    const d = await r.json();
-    if (r.ok) { await load(); setNotice(`تم إنشاء رابط حي على تيليغرام: ${d.live.link}`); }
-    else setNotice(d.error || 'تعذر الإنشاء الحي.');
+    setNotice('');
+    try {
+      const r = await apiFetch('/api/growth-hub/invite-links/create-live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: activeAcc,
+          destinationId: liveDestId || undefined,
+          targetGroup: liveTarget.trim(),
+          label: label.trim() || `رابط ${sourceTag || 'جديد'}`,
+          sourceTag,
+          campaignTag,
+          requestNeeded: requiresApproval,
+          usageLimit: memberLimit,
+          expiresDays: 30,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { await load(); setNotice(`تم إنشاء رابط حي على تيليغرام: ${d.live.link}`); }
+      else setNotice(d.error || 'تعذر الإنشاء الحي.');
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء إنشاء رابط الدعوة الحي.');
+    }
   };
 
   const bulkCreate = async () => {
     if (!url.trim() || !bulkTags.trim()) return;
-    const r = await apiFetch('/api/growth-hub/invite-links/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ baseUrl: url, prefix: label || 'حملة', tagsCsv: bulkTags, memberLimit, expiresAt: expiresAt || undefined, requiresApproval, campaignTag }),
-    });
-    const d = await r.json();
-    if (r.ok) { await load(); setBulkTags(''); setNotice(`تم إنشاء ${d.createdCount} رابط مخصّص للمصادر دفعة واحدة.`); }
-    else setNotice(d.error || 'فشل الإنشاء الجماعي.');
+    setNotice('');
+    try {
+      const r = await apiFetch('/api/growth-hub/invite-links/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ baseUrl: url, prefix: label || 'حملة', tagsCsv: bulkTags, memberLimit, expiresAt: expiresAt || undefined, requiresApproval, campaignTag }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { await load(); setBulkTags(''); setNotice(`تم إنشاء ${d.createdCount} رابط مخصّص للمصادر دفعة واحدة.`); }
+      else setNotice(d.error || 'فشل الإنشاء الجماعي.');
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء الإنشاء الجماعي للروابط.');
+    }
   };
 
   const showQr = async (link: LinkRow) => {
-    const r = await apiFetch(`/api/ops/growth/invite-links/${link.id}/qr`);
-    if (r.ok) {
-      const d = await r.json();
-      setQrModal({ label: d.label, url: link.url, qrDataUrl: d.qrDataUrl });
+    try {
+      const r = await apiFetch(`/api/ops/growth/invite-links/${link.id}/qr`);
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setQrModal({ label: d.label, url: link.url, qrDataUrl: d.qrDataUrl });
+      } else {
+        setNotice(d.error || 'تعذر توليد رمز QR للرابط.');
+      }
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء توليد رمز QR.');
     }
   };
 
@@ -525,14 +573,18 @@ export const GrowthMethodsAndLinksPanel: React.FC<{ accounts: TelegramAccount[] 
                     aria-label={l.status === 'revoked' ? `تفعيل ${l.label}` : `إلغاء ${l.label}`}
                     onClick={async () => {
                       const reactivate = l.status === 'revoked';
-                      const r = await apiFetch(`/api/growth-hub/invite-links/${l.id}/revoke-live`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ accountId: activeAcc, targetGroup: liveTarget || undefined, reactivate }),
-                      });
-                      const d = await r.json().catch(() => ({}));
-                      setNotice(r.ok ? (reactivate ? 'تم إعادة تفعيل رابط الدعوة.' : 'تم إلغاء رابط الدعوة.') : (d.error || 'تعذر تغيير حالة رابط الدعوة.'));
-                      if (r.ok) await load();
+                      try {
+                        const r = await apiFetch(`/api/growth-hub/invite-links/${l.id}/revoke-live`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ accountId: activeAcc, targetGroup: liveTarget || undefined, reactivate }),
+                        });
+                        const d = await r.json().catch(() => ({}));
+                        setNotice(r.ok ? (reactivate ? 'تم إعادة تفعيل رابط الدعوة.' : 'تم إلغاء رابط الدعوة.') : (d.error || 'تعذر تغيير حالة رابط الدعوة.'));
+                        if (r.ok) await load();
+                      } catch {
+                        setNotice('تعذر الاتصال بالخادم أثناء تغيير حالة رابط الدعوة.');
+                      }
                     }}
                     className={`p-1.5 rounded-lg ${l.status === 'revoked' ? 'text-emerald-600 hover:bg-emerald-50' : 'text-amber-600 hover:bg-amber-50'}`}
                   >
@@ -542,10 +594,14 @@ export const GrowthMethodsAndLinksPanel: React.FC<{ accounts: TelegramAccount[] 
                     type="button"
                     aria-label={`حذف ${l.label}`}
                     onClick={async () => {
-                      const r = await apiFetch(`/api/ops/growth/invite-links/${l.id}`, { method: 'DELETE' });
-                      const d = await r.json().catch(() => ({}));
-                      setNotice(r.ok ? 'تم حذف رابط الدعوة.' : (d.error || 'تعذر حذف رابط الدعوة.'));
-                      if (r.ok) await load();
+                      try {
+                        const r = await apiFetch(`/api/ops/growth/invite-links/${l.id}`, { method: 'DELETE' });
+                        const d = await r.json().catch(() => ({}));
+                        setNotice(r.ok ? 'تم حذف رابط الدعوة.' : (d.error || 'تعذر حذف رابط الدعوة.'));
+                        if (r.ok) await load();
+                      } catch {
+                        setNotice('تعذر الاتصال بالخادم أثناء حذف رابط الدعوة.');
+                      }
                     }}
                     className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
                   >
@@ -573,12 +629,24 @@ export const GrowthMethodsAndLinksPanel: React.FC<{ accounts: TelegramAccount[] 
             type="button"
             disabled={!mTitle.trim()}
             onClick={async () => {
-              const r = await apiFetch('/api/growth-hub/methods', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title: mTitle, methodType: mType, sourceTag: mSource }),
-              });
-              if (r.ok) { setCampaigns((await r.json()).campaigns ?? []); setMTitle(''); setMSource(''); }
+              try {
+                const r = await apiFetch('/api/growth-hub/methods', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ title: mTitle, methodType: mType, sourceTag: mSource }),
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                  setNotice(d.error || 'تعذر إضافة حملة النمو.');
+                  return;
+                }
+                setCampaigns(d.campaigns ?? []);
+                setMTitle('');
+                setMSource('');
+                setNotice('تمت إضافة حملة النمو.');
+              } catch {
+                setNotice('تعذر الاتصال بالخادم أثناء إضافة حملة النمو.');
+              }
             }}
             className="h-9 rounded-lg bg-slate-900 text-white font-semibold disabled:opacity-40"
           >
@@ -598,12 +666,21 @@ export const GrowthMethodsAndLinksPanel: React.FC<{ accounts: TelegramAccount[] 
                     aria-label={`حالة ${c.title}`}
                     value={c.status || 'active'}
                     onChange={async (e) => {
-                      const r = await apiFetch(`/api/growth-hub/methods/${c.id}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ status: e.target.value }),
-                      });
-                      if (r.ok) setCampaigns((await r.json()).campaigns ?? []);
+                      try {
+                        const r = await apiFetch(`/api/growth-hub/methods/${c.id}`, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ status: e.target.value }),
+                        });
+                        const d = await r.json().catch(() => ({}));
+                        if (!r.ok) {
+                          setNotice(d.error || 'تعذر تحديث حالة حملة النمو.');
+                          return;
+                        }
+                        setCampaigns(d.campaigns ?? []);
+                      } catch {
+                        setNotice('تعذر الاتصال بالخادم أثناء تحديث الحالة.');
+                      }
                     }}
                     className="h-7 px-1.5 border border-slate-200 rounded bg-white text-[11px]"
                   >
@@ -614,12 +691,21 @@ export const GrowthMethodsAndLinksPanel: React.FC<{ accounts: TelegramAccount[] 
                   <button
                     type="button"
                     onClick={async () => {
-                      const r = await apiFetch(`/api/growth-hub/methods/${c.id}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ convertedCount: (c.converted_count || 0) + 1 }),
-                      });
-                      if (r.ok) setCampaigns((await r.json()).campaigns ?? []);
+                      try {
+                        const r = await apiFetch(`/api/growth-hub/methods/${c.id}`, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ convertedCount: (c.converted_count || 0) + 1 }),
+                        });
+                        const d = await r.json().catch(() => ({}));
+                        if (!r.ok) {
+                          setNotice(d.error || 'تعذر تحديث عداد التحويل.');
+                          return;
+                        }
+                        setCampaigns(d.campaigns ?? []);
+                      } catch {
+                        setNotice('تعذر الاتصال بالخادم أثناء تحديث التحويل.');
+                      }
                     }}
                     className="h-7 px-2 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold"
                   >
@@ -628,8 +714,17 @@ export const GrowthMethodsAndLinksPanel: React.FC<{ accounts: TelegramAccount[] 
                   <button
                     type="button"
                     onClick={async () => {
-                      const r = await apiFetch(`/api/growth-hub/methods/${c.id}`, { method: 'DELETE' });
-                      if (r.ok) setCampaigns((await r.json()).campaigns ?? []);
+                      try {
+                        const r = await apiFetch(`/api/growth-hub/methods/${c.id}`, { method: 'DELETE' });
+                        const d = await r.json().catch(() => ({}));
+                        if (!r.ok) {
+                          setNotice(d.error || `تعذر حذف «${c.title}».`);
+                          return;
+                        }
+                        setCampaigns(d.campaigns ?? []);
+                      } catch {
+                        setNotice('تعذر الاتصال بالخادم أثناء الحذف.');
+                      }
                     }}
                     className="text-slate-400 hover:text-rose-600 p-1"
                     aria-label={`حذف ${c.title}`}

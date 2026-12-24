@@ -1,9 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { ACCOUNT_STATE_META } from '../../data/navigation';
 import { sanitizeCsvCell } from '../../engine/omniLogic';
+import { apiFetch } from '../../lib/apiClient';
 import { AnalyticsOperationsPanel } from './ops/AnalyticsOperationsPanel';
-import type { AudienceLead, DailyStatEntry, InboxThread, LiveTask, TelegramAccount } from '../../types/omni';
+import type {
+  AccountsAnalyticsSummary,
+  AudienceLead,
+  DailyStatEntry,
+  InboxThread,
+  LiveTask,
+  TelegramAccount,
+} from '../../types/omni';
 
 interface AnalyticsViewProps {
   subModule: string;
@@ -51,6 +59,31 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [minAiScoreFilter, setMinAiScoreFilter] = useState(0);
   const [onlyWithUsername, setOnlyWithUsername] = useState(false);
   const [exportNotice, setExportNotice] = useState('');
+  const [accountSummary, setAccountSummary] = useState<AccountsAnalyticsSummary | null>(null);
+  const [summaryError, setSummaryError] = useState('');
+
+  useEffect(() => {
+    if (subModule !== 'account-perf') return;
+    let active = true;
+    setSummaryError('');
+    void (async () => {
+      try {
+        const res = await apiFetch('/api/accounts-hub/analytics-summary');
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+        if (!res.ok) {
+          setSummaryError(data.error || 'تعذر تحميل ملخص الاحتفاظ وخسائر الحسابات.');
+          return;
+        }
+        setAccountSummary(data.summary ?? null);
+      } catch {
+        if (active) setSummaryError('تعذر الاتصال بالخادم لجلب ملخص أداء الحسابات.');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [subModule, accounts.length]);
 
   const dmRestrictedLeads = leads.filter((l) => l.inDmFallbackQueue);
   const remainingLeads = leads.filter((l) => !l.inDmFallbackQueue && !l.isBot);
@@ -273,30 +306,69 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       )}
 
       {subModule === 'account-perf' && (
-        <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200">
-          <div className="p-4 sm:px-5 text-base font-semibold text-slate-900">أداء الحسابات المسجلة</div>
-          {accounts.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500">لا توجد حسابات مسجلة في قاعدة البيانات.</div>
-          ) : (
-            accounts.map((acc) => {
-              const meta = ACCOUNT_STATE_META[acc.state];
-              return (
-                <div key={acc.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-sm text-slate-900">{acc.displayName}</div>
-                    <div className="text-xs font-mono-tabular text-slate-500">
-                      {acc.phone} · <span className={meta.textColor}>{meta.labelAr}</span>
+        <div className="space-y-4">
+          {summaryError && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">{summaryError}</div>
+          )}
+          {accountSummary && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                <div className="text-slate-500">معدل الاحتفاظ الأسبوعي</div>
+                <div className="text-xl font-bold font-mono-tabular text-emerald-700 mt-0.5">
+                  {accountSummary.weeklyRetentionPct}%
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                <div className="text-slate-500">نشط وجاهز</div>
+                <div className="text-xl font-bold font-mono-tabular text-sky-700 mt-0.5">
+                  {accountSummary.activeCount} ({accountSummary.activeRatePct}%)
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                <div className="text-slate-500">قيد التسخين / الحجر</div>
+                <div className="text-xl font-bold font-mono-tabular text-amber-700 mt-0.5">
+                  {accountSummary.warmingCount} / {accountSummary.quarantinedCount}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                <div className="text-slate-500">الخسائر (مجمّد/محظور/ملغى)</div>
+                <div className="text-xl font-bold font-mono-tabular text-rose-700 mt-0.5">
+                  {accountSummary.lossCount} ({accountSummary.lossRatePct}%)
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                <div className="text-slate-500">متوسط الصحة / المخاطر</div>
+                <div className="text-xl font-bold font-mono-tabular text-slate-900 mt-0.5">
+                  {accountSummary.avgHealthScore} / {accountSummary.avgRiskScore}
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200">
+            <div className="p-4 sm:px-5 text-base font-semibold text-slate-900">أداء الحسابات المسجلة</div>
+            {accounts.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500">لا توجد حسابات مسجلة في قاعدة البيانات.</div>
+            ) : (
+              accounts.map((acc) => {
+                const meta = ACCOUNT_STATE_META[acc.state];
+                return (
+                  <div key={acc.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-sm text-slate-900">{acc.displayName}</div>
+                      <div className="text-xs font-mono-tabular text-slate-500">
+                        {acc.phone} · <span className={meta.textColor}>{meta.labelAr}</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4 text-xs font-mono-tabular text-slate-700">
+                      <span>إضافات: {acc.dailyAddsUsed}/{acc.dailyAddsCap}</span>
+                      <span>رسائل DM: {acc.dailyDmsUsed}</span>
+                      <span className="font-bold text-slate-900">الثقة: {acc.trustScore}%</span>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-mono-tabular text-slate-700">
-                    <span>إضافات: {acc.dailyAddsUsed}/{acc.dailyAddsCap}</span>
-                    <span>رسائل DM: {acc.dailyDmsUsed}</span>
-                    <span className="font-bold text-slate-900">الثقة: {acc.trustScore}%</span>
-                  </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 

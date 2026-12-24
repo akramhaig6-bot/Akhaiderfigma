@@ -693,8 +693,18 @@ export const AudienceLabView: React.FC<AudienceLabViewProps> = ({
                       <button
                         type="button"
                         onClick={async () => {
-                          const res = await apiFetch(`/api/leads/${lead.id}`, { method: 'DELETE' });
-                          if (res.ok) await onRefreshState();
+                          setListError('');
+                          try {
+                            const res = await apiFetch(`/api/leads/${lead.id}`, { method: 'DELETE' });
+                            if (!res.ok) {
+                              const d = await res.json().catch(() => ({}));
+                              setListError(d.error || `تعذر حذف السجل «${lead.displayName}».`);
+                              return;
+                            }
+                            await onRefreshState();
+                          } catch {
+                            setListError('تعذر الاتصال بالخادم أثناء حذف السجل.');
+                          }
                         }}
                         aria-label={`حذف ${lead.displayName}`}
                         className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50"

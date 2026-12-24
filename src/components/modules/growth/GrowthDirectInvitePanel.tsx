@@ -241,12 +241,22 @@ export const GrowthDirectInvitePanel: React.FC<Props> = ({
   };
 
   const moveFallback = async (leadId: string, toFallback: boolean) => {
-    const r = await apiFetch(`/api/leads/${leadId}/dm-fallback`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ inDmFallbackQueue: toFallback }),
-    });
-    if (r.ok) await onRefreshState();
+    setErr('');
+    try {
+      const r = await apiFetch(`/api/leads/${leadId}/dm-fallback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inDmFallbackQueue: toFallback }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setErr(d.error || 'تعذر نقل السجل بين قوائم المتابعة.');
+        return;
+      }
+      await onRefreshState();
+    } catch {
+      setErr('تعذر الاتصال بالخادم أثناء تحديث طابور DM Fallback.');
+    }
   };
 
   const toggleRole = (role: GrowthAccountRole) => {

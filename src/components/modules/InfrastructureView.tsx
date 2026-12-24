@@ -108,7 +108,12 @@ export const InfrastructureView: React.FC<InfrastructureViewProps> = ({
       if (res.ok) {
         await onRefreshState();
         setSchedMsg('تم حفظ الجدولة الزمنية في SQLite.');
+      } else {
+        const d = await res.json().catch(() => ({}));
+        setSchedMsg(d.error || 'تعذر حفظ الجدولة الزمنية.');
       }
+    } catch {
+      setSchedMsg('تعذر الاتصال بالخادم أثناء حفظ الجدولة الزمنية.');
     } finally {
       setSchedBusy(false);
     }
@@ -485,9 +490,19 @@ export const InfrastructureView: React.FC<InfrastructureViewProps> = ({
                         <button
                           type="button"
                           onClick={async () => {
-                            setConfirmDeleteBlId(null);
-                            await apiFetch(`/api/blacklist/${rule.id}`, { method: 'DELETE' });
-                            await onRefreshState();
+                            setBlBulkErr('');
+                            try {
+                              const r = await apiFetch(`/api/blacklist/${rule.id}`, { method: 'DELETE' });
+                              if (!r.ok) {
+                                const d = await r.json().catch(() => ({}));
+                                setBlBulkErr(d.error || `تعذر حذف القاعدة «${rule.value}».`);
+                                return;
+                              }
+                              setConfirmDeleteBlId(null);
+                              await onRefreshState();
+                            } catch {
+                              setBlBulkErr('تعذر الاتصال بالخادم أثناء حذف القاعدة.');
+                            }
                           }}
                           className="px-2.5 py-1 rounded bg-rose-700 text-white font-semibold"
                         >

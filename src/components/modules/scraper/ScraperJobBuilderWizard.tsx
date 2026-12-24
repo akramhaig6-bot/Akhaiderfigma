@@ -309,22 +309,26 @@ export const ScraperJobBuilderWizard: React.FC<ScraperJobBuilderWizardProps> = (
   const handleSavePreset = async () => {
     if (!presetName.trim()) return;
     setErr('');
-    const res = await apiFetch('/api/scraper-hub/presets', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: presetName.trim(),
-        filters: buildFilterPayload(),
-        configJson: buildPresetConfigJson(),
-      }),
-    });
-    const data = await res.json();
-    if (res.ok && data.preset) {
-      setPresets((prev) => [data.preset, ...prev]);
-      setPresetName('');
-      setMsg('تم حفظ الإعداد الكامل (الفلاتر + نمط التشغيل) كقالب.');
-    } else {
-      setErr(data.error || 'تعذر حفظ الإعداد.');
+    try {
+      const res = await apiFetch('/api/scraper-hub/presets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: presetName.trim(),
+          filters: buildFilterPayload(),
+          configJson: buildPresetConfigJson(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.preset) {
+        setPresets((prev) => [data.preset, ...prev]);
+        setPresetName('');
+        setMsg('تم حفظ الإعداد الكامل (الفلاتر + نمط التشغيل) كقالب.');
+      } else {
+        setErr(data.error || 'تعذر حفظ الإعداد.');
+      }
+    } catch {
+      setErr('تعذر الاتصال بالخادم أثناء حفظ القالب.');
     }
   };
 

@@ -7,6 +7,7 @@ import {
   Play,
   RefreshCw,
   Repeat,
+  Save,
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
@@ -87,6 +88,50 @@ export const LiveCampaignMonitor: React.FC<LiveCampaignMonitorProps> = ({
   const [actionFilter, setActionFilter] = useState<
     'all' | 'invite_member' | 'invite_error' | 'busy_lock_skip' | 'destination_rotated' | 'forced_switch'
   >('all');
+  const [checkpointTaskId, setCheckpointTaskId] = useState<string | null>(null);
+  const [checkpointLoading, setCheckpointLoading] = useState(false);
+  const [checkpointData, setCheckpointData] = useState<{
+    task_id: string;
+    cursor_index: number;
+    processed_lead_ids: string[];
+    added_count: number;
+    skipped_count: number;
+    failed_count: number;
+    privacy_fallback_count: number;
+    last_lead_id: string | null;
+    adaptive_delay_multiplier: number;
+    clean_ops_since_flood: number;
+    ops_since_last_switch: number;
+    last_worker_id: string | null;
+    updated_at: string;
+  } | null>(null);
+  const [checkpointError, setCheckpointError] = useState('');
+
+  const inspectCheckpoint = async (taskId: string) => {
+    if (checkpointTaskId === taskId) {
+      setCheckpointTaskId(null);
+      setCheckpointData(null);
+      setCheckpointError('');
+      return;
+    }
+    setCheckpointTaskId(taskId);
+    setCheckpointData(null);
+    setCheckpointError('');
+    setCheckpointLoading(true);
+    try {
+      const res = await apiFetch(`/api/growth-hub/campaigns/${encodeURIComponent(taskId)}/checkpoint`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCheckpointError(data.error || 'لا توجد نقطة استئناف محفوظة لهذه المهمة.');
+        return;
+      }
+      setCheckpointData(data.checkpoint ?? null);
+    } catch {
+      setCheckpointError('تعذر الاتصال بالخادم أثناء جلب نقطة الاستئناف.');
+    } finally {
+      setCheckpointLoading(false);
+    }
+  };
 
   const fetchAudit = async () => {
     try {
@@ -375,6 +420,18 @@ export const LiveCampaignMonitor: React.FC<LiveCampaignMonitorProps> = ({
                     <span>✓ {cfg.addedCount ?? 0}</span>
                     <span>↷ {cfg.skippedCount ?? 0}</span>
                     <span>✕ {cfg.failedCount ?? 0}</span>
+                    <button
+                      type="button"
+                      onClick={() => void inspectCheckpoint(t.id)}
+                      className={`h-7 px-2 rounded-lg border inline-flex items-center gap-1 text-[10px] font-semibold ${
+                        checkpointTaskId === t.id
+                          ? 'bg-sky-50 border-sky-300 text-sky-800'
+                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Save className="w-3 h-3" />
+                      <span>نقطة الاستئناف</span>
+                    </button>
                     {onDeleteTask && (
                       <button
                         type="button"
@@ -387,6 +444,53 @@ export const LiveCampaignMonitor: React.FC<LiveCampaignMonitorProps> = ({
                     )}
                   </div>
                 </div>
+                {checkpointTaskId === t.id && (
+                  <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] space-y-1.5">
+                    {checkpointLoading ? (
+                      <div className="text-slate-500">جاري جلب نقطة الاستئناف المحفوظة...</div>
+                    ) : checkpointError ? (
+                      <div className="text-amber-800 font-medium">{checkpointError}</div>
+                    ) : checkpointData ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-800">
+                          <span>نقطة الاستئناف المحفوظة (SQLite)</span>
+                          <span className="font-mono-tabular text-[10px] text-slate-500" dir="ltr">
+                            {checkpointData.updated_at}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+                          <div className="bg-white border border-slate-200 rounded px-2 py-1">
+                            <span className="text-slate-500">مؤشر الصف:</span>{' '}
+                            <strong className="font-mono-tabular">{checkpointData.cursor_index}</strong>
+                          </div>
+                          <div className="bg-white border border-slate-200 rounded px-2 py-1">
+                            <span className="text-slate-500">المعالَجة:</span>{' '}
+                            <strong className="font-mono-tabular">{checkpointData.processed_lead_ids.length}</strong>
+                          </div>
+                          <div className="bg-white border border-slate-200 rounded px-2 py-1">
+                            <span className="text-slate-500">مضاف/متخطى/فشل:</span>{' '}
+                            <strong className="font-mono-tabular">
+                              {checkpointData.added_count}/{checkpointData.skipped_count}/{checkpointData.failed_count}
+                            </strong>
+                          </div>
+                          <div className="bg-white border border-slate-200 rounded px-2 py-1">
+                            <span className="text-slate-500">تأخير تكيّفي:</span>{' '}
+                            <strong className="font-mono-tabular">{Number(checkpointData.adaptive_delay_multiplier).toFixed(2)}×</strong>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-3 text-[10px] text-slate-600 font-mono-tabular">
+                          <span>تخطي خصوصية: {checkpointData.privacy_fallback_count}</span>
+                          <span>نظيفة منذ Flood: {checkpointData.clean_ops_since_flood}</span>
+                          <span>عمليات منذ التبديل: {checkpointData.ops_since_last_switch}</span>
+                          {checkpointData.last_worker_id && <span>آخر عامل: {checkpointData.last_worker_id}</span>}
+                          {checkpointData.last_lead_id && <span>آخر سجل: {checkpointData.last_lead_id}</span>}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-slate-500">لا توجد نقطة استئناف محفوظة لهذه المهمة بعد.</div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

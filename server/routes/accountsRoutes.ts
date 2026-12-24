@@ -7,6 +7,7 @@ import {
   appendLogEntry,
   emitSseEvent,
   getAccountById,
+  getApiKeyById,
   getFullClientState,
   listAccounts,
   listLogs,
@@ -48,7 +49,7 @@ import {
   verifyPreLoginProxyGate,
 } from '../telegramAccountsService';
 import { validateProfileSafety } from '../../src/engine/accountVaultLogic';
-import { convertSessionInputToGramJs, sanitizeCsvCell } from '../../src/engine/omniLogic';
+import { convertGramJsSessionToFormat, convertSessionInputToGramJs, sanitizeCsvCell } from '../../src/engine/omniLogic';
 import { computeAccountsAnalyticsSummary } from '../../src/engine/accountVaultLogic';
 import { runRealPhoneCheck } from '../telegramService';
 import type {
@@ -860,46 +861,64 @@ export function createAccountsHubRouter(): Router {
 
       if (rawInput?.trim()) {
         const resConv = convertSessionInputToGramJs(rawInput, sourceFormat || 'Telethon');
+        const effectiveTarget: SessionFormat = targetFormat || 'StringSession';
+        let convertedPayload = resConv.sessionString;
+        if (effectiveTarget === 'Telethon' || effectiveTarget === 'Pyrogram') {
+          convertedPayload = convertGramJsSessionToFormat(resConv.sessionString, effectiveTarget).payload;
+        } else if (effectiveTarget === 'JSON' || effectiveTarget === 'TData') {
+          convertedPayload = JSON.stringify(
+            {
+              format: effectiveTarget,
+              sourceFormat: resConv.detectedFormat,
+              dcId: resConv.dcId,
+              sessionString: resConv.sessionString,
+            },
+            null,
+            2
+          );
+        }
         out.push({
           phone: 'Manual Input',
           displayName: 'جلسة محولة يدوياً',
           sourceFormat: resConv.detectedFormat,
-          targetFormat: targetFormat || 'StringSession',
-          convertedPayload: resConv.sessionString,
+          targetFormat: effectiveTarget,
+          convertedPayload,
           twoFaPreserved: false,
         });
       } else if (Array.isArray(accountIds)) {
-        if (targetFormat === 'Telethon' || targetFormat === 'Pyrogram') {
-          return res.status(400).json({
-            error:
-              `تحويل جلسة GramJS إلى صيغة ${targetFormat} غير مدعوم فعلياً في الخادم حالياً. اختر StringSession أو JSON لتجنب تصدير جلسات غير متوافقة.`,
-          });
-        }
         const slicedIds = accountIds.slice(0, 50).map(String);
         if (!enforceAccountScope(req, res, slicedIds)) return;
+        const effectiveTarget: SessionFormat = targetFormat || 'StringSession';
         for (const id of slicedIds) {
           const acc = getAccountById(id, true);
           if (!acc?.sessionString) continue;
           const pwd = accountsRepo.getStoredAccount2faPassword(acc.id);
-          const payloadObj = {
-            id: acc.id,
-            phone: acc.phone,
-            username: acc.username,
-            format: targetFormat || 'StringSession',
-            sessionString: acc.sessionString,
-            twoFaEnabled: acc.has2FA,
-            twoFaPassword: pwd || undefined,
-            deviceFingerprint: acc.fingerprint,
-          };
+          let convertedPayload = acc.sessionString;
+          if (effectiveTarget === 'JSON' || effectiveTarget === 'TData') {
+            const payloadObj = {
+              id: acc.id,
+              phone: acc.phone,
+              username: acc.username,
+              format: effectiveTarget,
+              sessionString: acc.sessionString,
+              twoFaEnabled: acc.has2FA,
+              twoFaPassword: pwd || undefined,
+              deviceFingerprint: acc.fingerprint,
+            };
+            convertedPayload = JSON.stringify(payloadObj, null, 2);
+          } else if (effectiveTarget === 'Telethon' || effectiveTarget === 'Pyrogram') {
+            const apiKey = acc.apiKeyId ? getApiKeyById(acc.apiKeyId) : null;
+            const numericApiId = apiKey?.apiId ? Number(apiKey.apiId) : undefined;
+            convertedPayload = convertGramJsSessionToFormat(acc.sessionString, effectiveTarget, {
+              apiId: Number.isFinite(numericApiId) ? numericApiId : undefined,
+            }).payload;
+          }
           out.push({
             phone: acc.phone,
             displayName: acc.displayName,
             sourceFormat: acc.sessionFormat,
-            targetFormat: targetFormat || 'StringSession',
-            convertedPayload:
-              targetFormat === 'JSON' || targetFormat === 'TData'
-                ? JSON.stringify(payloadObj, null, 2)
-                : acc.sessionString,
+            targetFormat: effectiveTarget,
+            convertedPayload,
             twoFaPreserved: Boolean(pwd),
             twoFaPassword: pwd || undefined,
           });

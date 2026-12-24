@@ -14,9 +14,10 @@ interface BatchCreateResultItem {
 interface BatchCreatorPanelProps {
   accounts: TelegramAccount[];
   onGoToVault?: () => void;
+  onRefreshState?: () => Promise<void>;
 }
 
-export const BatchCreatorPanel: React.FC<BatchCreatorPanelProps> = ({ accounts, onGoToVault }) => {
+export const BatchCreatorPanel: React.FC<BatchCreatorPanelProps> = ({ accounts, onGoToVault, onRefreshState }) => {
   const connectedAccounts = useMemo(
     () => accounts.filter((a) => Boolean(a.hasConnectedSession)),
     [accounts]
@@ -79,6 +80,7 @@ export const BatchCreatorPanel: React.FC<BatchCreatorPanelProps> = ({ accounts, 
       setResults(list);
       const okCount = list.filter((r) => r.ok).length;
       setNotice(`اكتمل التنفيذ: أُنشئ ${okCount} من أصل ${list.length} وتم تسجيل الناجحة في سجل الوجهات تلقائياً.`);
+      await onRefreshState?.();
     } catch {
       setError('تعذر الاتصال بالخادم أثناء الإنشاء الجماعي.');
     } finally {

@@ -59,10 +59,17 @@ export const AnalyticsOperationsPanel: React.FC = () => {
     monthlyBudgetCapUsd: 0,
   });
   const [notice, setNotice] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const load = useCallback(async () => {
-    const res = await apiFetch('/api/ops/analytics/full');
-    if (res.ok) {
+    try {
+      setErrorMsg('');
+      const res = await apiFetch('/api/ops/analytics/full');
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setErrorMsg(d.error || 'تعذر تحميل بيانات التحليلات المتقاطعة.');
+        return;
+      }
       const json = (await res.json()) as AnalyticsFullData;
       setData(json);
       setCostForm({
@@ -72,6 +79,8 @@ export const AnalyticsOperationsPanel: React.FC = () => {
         otherCostUsd: json.costSettings?.other_cost_usd ?? 0,
         monthlyBudgetCapUsd: json.costSettings?.monthly_budget_cap_usd ?? 0,
       });
+    } catch {
+      setErrorMsg('تعذر الاتصال بالخادم أثناء تحميل التحليلات.');
     }
   }, []);
 
@@ -90,24 +99,42 @@ export const AnalyticsOperationsPanel: React.FC = () => {
   };
 
   const downloadCsv = async (kind: 'leads' | 'sources' | 'crm' | 'errors', label: string) => {
-    const res = await apiFetch(`/api/ops/analytics/export-csv?kind=${kind}`);
-    if (!res.ok) {
-      setNotice(`تعذر تصدير «${label}».`);
-      return;
+    setErrorMsg('');
+    setNotice('');
+    try {
+      const res = await apiFetch(`/api/ops/analytics/export-csv?kind=${kind}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setErrorMsg(d.error || `تعذر تصدير «${label}».`);
+        return;
+      }
+      const buf = await res.arrayBuffer();
+      const blob = new Blob([buf], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ak-telehup-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setNotice(`تم تصدير «${label}» بصيغة CSV متوافقة مع Excel.`);
+    } catch {
+      setErrorMsg(`تعذر الاتصال بالخادم لتصدير «${label}».`);
     }
-    const buf = await res.arrayBuffer();
-    const blob = new Blob([buf], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ak-telehup-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setNotice(`تم تصدير «${label}» بصيغة CSV متوافقة مع Excel.`);
   };
 
   if (!data) {
-    return (
+    return errorMsg ? (
+      <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-800 mt-6 flex items-center justify-between gap-3">
+        <span>{errorMsg}</span>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="px-3 py-1 rounded-lg bg-rose-700 text-white font-semibold hover:bg-rose-800"
+        >
+          إعادة المحاولة
+        </button>
+      </div>
+    ) : (
       <div className="bg-white border border-slate-200 rounded-xl p-5 text-xs text-slate-500 mt-6">
         جاري تحميل التحليلات المتقاطعة وتقارير التكلفة وقاموس الأخطاء...
       </div>
@@ -126,6 +153,7 @@ export const AnalyticsOperationsPanel: React.FC = () => {
 
   return (
     <div className="space-y-5 mt-6">
+      {errorMsg && <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">{errorMsg}</div>}
       {notice && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">{notice}</div>}
 
       {/* Cross-Domain Executive Tiles */}
@@ -171,14 +199,23 @@ export const AnalyticsOperationsPanel: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
-                const res = await apiFetch('/api/ops/analytics/cost-settings', {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(costForm),
-                });
-                if (res.ok) {
+                setErrorMsg('');
+                setNotice('');
+                try {
+                  const res = await apiFetch('/api/ops/analytics/cost-settings', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(costForm),
+                  });
+                  if (!res.ok) {
+                    const d = await res.json().catch(() => ({}));
+                    setErrorMsg(d.error || 'تعذر حفظ بنود التكلفة.');
+                    return;
+                  }
                   setNotice('تم تحديث بنود التكلفة والميزانية الشهرية.');
                   await load();
+                } catch {
+                  setErrorMsg('تعذر الاتصال بالخادم أثناء حفظ بنود التكلفة.');
                 }
               }}
               className="min-h-[34px] px-3 rounded-lg bg-slate-900 text-white text-xs font-semibold flex items-center gap-1"
@@ -250,10 +287,19 @@ export const AnalyticsOperationsPanel: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
-                const res = await apiFetch('/api/ops/diagnostics/support-bundle');
-                if (res.ok) {
+                setErrorMsg('');
+                setNotice('');
+                try {
+                  const res = await apiFetch('/api/ops/diagnostics/support-bundle');
+                  if (!res.ok) {
+                    const d = await res.json().catch(() => ({}));
+                    setErrorMsg(d.error || 'تعذر تنزيل حزمة الدعم الفني.');
+                    return;
+                  }
                   downloadJson(`ak-telehup-support-${new Date().toISOString().slice(0, 10)}.json`, await res.json());
                   setNotice('تم تنزيل حزمة الدعم الفني الخالية من الأسرار.');
+                } catch {
+                  setErrorMsg('تعذر الاتصال بالخادم أثناء تنزيل حزمة الدعم.');
                 }
               }}
               className="text-xs font-semibold text-sky-700 hover:underline flex items-center gap-1"
@@ -268,12 +314,21 @@ export const AnalyticsOperationsPanel: React.FC = () => {
                 key={p.id}
                 type="button"
                 onClick={async () => {
-                  const res = await apiFetch(`/api/ops/analytics/reports/${p.id}`, { method: 'POST' });
-                  if (res.ok) {
+                  setErrorMsg('');
+                  setNotice('');
+                  try {
+                    const res = await apiFetch(`/api/ops/analytics/reports/${p.id}`, { method: 'POST' });
+                    if (!res.ok) {
+                      const d = await res.json().catch(() => ({}));
+                      setErrorMsg(d.error || `تعذر توليد تقرير «${p.label}».`);
+                      return;
+                    }
                     const d = await res.json();
                     downloadJson(`${p.id}-${new Date().toISOString().slice(0, 10)}.json`, d.report);
                     setNotice(`تم توليد وتنزيل «${p.label}».`);
                     await load();
+                  } catch {
+                    setErrorMsg(`تعذر الاتصال بالخادم أثناء توليد «${p.label}».`);
                   }
                 }}
                 className="min-h-[34px] px-3 rounded-lg border border-slate-300 hover:bg-slate-50 font-medium text-slate-800 flex items-center gap-1"

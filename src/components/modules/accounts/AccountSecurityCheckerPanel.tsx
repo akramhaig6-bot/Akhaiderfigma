@@ -253,6 +253,35 @@ export const AccountSecurityCheckerPanel: React.FC<AccountSecurityCheckerPanelPr
     }
   };
 
+  const handleRunSilentCheck = async () => {
+    setBusy(true);
+    setErrorMsg('');
+    setNotice('');
+    try {
+      const targetIds = scope === 'selected' && selectedIds.length > 0 ? selectedIds : undefined;
+      const res = await apiFetch('/api/accounts/silent-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountIds: targetIds }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'تعذر تنفيذ الفحص الصامت.');
+      const checkedCount = Number(data.checkedCount ?? 0);
+      const truncatedCount = Number(data.truncatedCount ?? 0);
+      const okCount = Array.isArray(data.results)
+        ? data.results.filter((r: { status?: string }) => r.status === 'active' || r.status === 'ok').length
+        : 0;
+      setNotice(
+        `اكتمل الفحص الصامت لـ ${checkedCount} حساب (${okCount} سليم)${truncatedCount > 0 ? ` — تم تحديد الدفعة بحد أقصى 20 حساباً (متبقي ${truncatedCount}).` : '.'}`
+      );
+      await onRefreshState();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'فشل الفحص الصامت للحسابات.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleBulk2faWizard = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedIds.length === 0 && !bulk2faAllowAllMissing) {
@@ -781,6 +810,16 @@ export const AccountSecurityCheckerPanel: React.FC<AccountSecurityCheckerPanelPr
                     <span>تصدير التقرير CSV</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleRunSilentCheck()}
+                  className="min-h-[38px] px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5"
+                  title="فحص صامت سريع للجلسات المتصلة دون مراسلة @SpamBot"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>فحص صامت سريع</span>
+                </button>
                 <button
                   type="button"
                   disabled={busy}

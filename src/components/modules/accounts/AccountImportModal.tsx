@@ -118,8 +118,42 @@ export const AccountImportModal: React.FC<AccountImportModalProps> = ({
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   const [busy, setBusy] = useState(false);
+  const [proxyGateBusy, setProxyGateBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
+
+  const handleTestProxyGate = async () => {
+    setProxyGateBusy(true);
+    setErrorMsg('');
+    setNoticeMsg('');
+    try {
+      const res = await apiFetch('/api/accounts-hub/proxy-gate-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          proxyId: proxyId || null,
+          residentialProxyMode,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data.error || 'فشل فحص بوابة البروكسي قبل الدخول.');
+        return;
+      }
+      setNoticeMsg(
+        residentialProxyMode
+          ? 'تم اجتياز بوابة الفحص (وضع البروكسي المنزلي مفعّل).'
+          : proxyId
+          ? 'البروكسي المحدد جاهز ومتصل ببوابة تيليغرام.'
+          : 'لا يوجد بروكسي محدد — تم اعتماد وضع الاتصال المباشر.'
+      );
+      await onRefreshState();
+    } catch {
+      setErrorMsg('تعذر الاتصال بالخادم لفحص البروكسي.');
+    } finally {
+      setProxyGateBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (folderInputRef.current) {
@@ -634,9 +668,19 @@ export const AccountImportModal: React.FC<AccountImportModalProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="imp-proxy" className="block text-[11px] font-semibold text-slate-700 mb-1">
-                البروكسي المربوط
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="imp-proxy" className="block text-[11px] font-semibold text-slate-700">
+                  البروكسي المربوط
+                </label>
+                <button
+                  type="button"
+                  disabled={proxyGateBusy || busy}
+                  onClick={() => void handleTestProxyGate()}
+                  className="text-[10px] font-semibold text-sky-700 hover:underline disabled:opacity-50"
+                >
+                  {proxyGateBusy ? 'جاري الفحص...' : 'فحص البروكسي قبل الدخول'}
+                </button>
+              </div>
               <select
                 id="imp-proxy"
                 disabled={residentialProxyMode}

@@ -444,6 +444,7 @@ export function createGrowthRouter(): Router {
   });
 
   router.post('/campaigns/launch', async (req, res) => {
+    try {
     const {
       targetGroup = '',
       algorithm = 'weighted-health',
@@ -704,6 +705,9 @@ export function createGrowthRouter(): Router {
       generatedLink: isDmMode ? generatedLink : undefined,
       fallbackLinkUsed: isDmMode ? fallbackLinkUsed : undefined,
     });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'تعذر إطلاق الحملة.' });
+    }
   });
 
   // ---------------- D1: Checkpoint Status ----------------
@@ -1126,6 +1130,8 @@ export function createGrowthRouter(): Router {
         detailsAr: `دعوة مباشرة فورية لـ ${results.length} هدف (تكرار محذوف: ${dedup.duplicatesRemoved}، مقتطع بالسقف: ${truncatedCount})${abortedReason ? ` — أُوقفت: ${abortedReason}` : ''}.`,
       });
       return res.json({ ok: true, results, duplicatesRemoved: dedup.duplicatesRemoved, truncatedCount, abortedReason });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'تعذر تنفيذ الدعوة المباشرة.' });
     } finally {
       releaseAccountLock(accountId, lockOwner);
     }
@@ -1533,6 +1539,7 @@ export function createGrowthRouter(): Router {
   });
 
   router.post('/join-requests/auto-process-advanced', async (req, res) => {
+    try {
     const body = (req.body ?? {}) as {
       mode?: 'manual' | 'approve_all' | 'rules';
       requireAvatar?: boolean;
@@ -1652,6 +1659,9 @@ export function createGrowthRouter(): Router {
       decisions,
       requests: opsRepo.listJoinRequests(),
     });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'تعذر تنفيذ المعالجة المتقدمة لطلبات الانضمام.' });
+    }
   });
 
   router.get('/join-requests/export', (req, res) => {

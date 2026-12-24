@@ -104,6 +104,7 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
   const [interceptors, setInterceptors] = useState<InterceptorRow[]>([]);
   const [reputation, setReputation] = useState<ReputationRow[]>([]);
   const [notice, setNotice] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   // Destinations
   const [destTitle, setDestTitle] = useState('');
@@ -171,66 +172,104 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
   }, [load]);
 
   const showQr = async (id: string) => {
-    const res = await apiFetch(`/api/ops/growth/invite-links/${id}/qr`);
-    if (res.ok) {
-      const d = await res.json();
+    setErrorMsg('');
+    try {
+      const res = await apiFetch(`/api/ops/growth/invite-links/${id}/qr`);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(d.error || 'تعذر توليد رمز QR لرابط الدعوة.');
+        return;
+      }
       setQrModal({ label: d.label, qrDataUrl: d.qrDataUrl });
+    } catch {
+      setErrorMsg('تعذر الاتصال بالخادم أثناء توليد رمز QR.');
     }
   };
 
   const pendingIds = requests.filter((r) => r.status === 'pending').map((r) => r.id);
 
   const runForwarderTest = async () => {
-    const res = await apiFetch('/api/ops/publishing/forwarders/test', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sampleText: testSample,
-        rules: {
-          stripLinks: testStripLinks,
-          findReplace: testFind.trim() ? [{ find: testFind.trim(), replace: testReplace }] : [],
-          header: testHeader,
-          attributionSource: testAttribution,
-        },
-      }),
-    });
-    if (res.ok) {
-      setTestResult(await res.json());
+    setErrorMsg('');
+    try {
+      const res = await apiFetch('/api/ops/publishing/forwarders/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sampleText: testSample,
+          rules: {
+            stripLinks: testStripLinks,
+            findReplace: testFind.trim() ? [{ find: testFind.trim(), replace: testReplace }] : [],
+            header: testHeader,
+            attributionSource: testAttribution,
+          },
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(d.error || 'تعذر اختبار قاعدة التحويل.');
+        return;
+      }
+      setTestResult(d);
+    } catch {
+      setErrorMsg('تعذر الاتصال بالخادم أثناء اختبار قاعدة التحويل.');
     }
   };
 
   const updateLinkStats = async (link: InviteLinkRow, patch: { joinsCount?: number; status?: string }) => {
-    const res = await apiFetch(`/api/ops/growth/invite-links/${link.id}/stats`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      setLinks((await res.json()).links ?? []);
+    setErrorMsg('');
+    try {
+      const res = await apiFetch(`/api/ops/growth/invite-links/${link.id}/stats`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(d.error || 'تعذر تحديث إحصاءات رابط الدعوة.');
+        return;
+      }
+      setLinks(d.links ?? []);
       setNotice('تم تحديث إحصاءات وحالة رابط الدعوة.');
+    } catch {
+      setErrorMsg('تعذر الاتصال بالخادم أثناء تحديث رابط الدعوة.');
     }
   };
 
   const bulkDecideJoinRequests = async (status: 'approved' | 'rejected') => {
     if (pendingIds.length === 0) return;
-    const res = await apiFetch('/api/ops/growth/join-requests/bulk-decide', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ids: pendingIds,
-        status,
-        reason: status === 'approved' ? 'قبول جماعي يدوي' : 'رفض جماعي يدوي',
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    setErrorMsg('');
+    try {
+      const res = await apiFetch('/api/ops/growth/join-requests/bulk-decide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ids: pendingIds,
+          status,
+          reason: status === 'approved' ? 'قبول جماعي يدوي' : 'رفض جماعي يدوي',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data.error || 'تعذر تنفيذ القرار الجماعي على طلبات الانضمام.');
+        return;
+      }
       setRequests(data.requests ?? []);
       setNotice(`تم تنفيذ القرار الجماعي على ${data.updated} طلب انضمام.`);
+    } catch {
+      setErrorMsg('تعذر الاتصال بالخادم أثناء معالجة طلبات الانضمام.');
     }
   };
 
   return (
     <div className="space-y-5 mt-6">
+      {errorMsg && (
+        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={() => setErrorMsg('')} className="text-rose-700 font-semibold">
+            إخفاء
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between">
           <span>{notice}</span>
@@ -251,17 +290,25 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
             onSubmit={async (e) => {
               e.preventDefault();
               if (!destTitle.trim()) return;
-              const r = await apiFetch('/api/ops/growth/destinations', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title: destTitle, handle: destHandle, chatType: destType, memberCount: destMembers }),
-              });
-              if (r.ok) {
-                setDestinations((await r.json()).destinations ?? []);
+              setErrorMsg('');
+              try {
+                const r = await apiFetch('/api/ops/growth/destinations', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ title: destTitle, handle: destHandle, chatType: destType, memberCount: destMembers }),
+                });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                  setErrorMsg(data.error || 'تعذر تسجيل الوجهة.');
+                  return;
+                }
+                setDestinations(data.destinations ?? []);
                 setDestTitle('');
                 setDestHandle('');
                 setDestMembers(0);
                 setNotice('تم تسجيل الوجهة مع تطبيق سقف السعة التلقائي.');
+              } catch {
+                setErrorMsg('تعذر الاتصال بالخادم أثناء تسجيل الوجهة.');
               }
             }}
             className="grid grid-cols-2 gap-2 text-xs"
@@ -293,8 +340,18 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/growth/destinations/${d.id}`, { method: 'DELETE' });
-                        if (r.ok) setDestinations((await r.json()).destinations ?? []);
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/growth/destinations/${d.id}`, { method: 'DELETE' });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || `تعذر حذف الوجهة «${d.title}».`);
+                            return;
+                          }
+                          setDestinations(data.destinations ?? []);
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء حذف الوجهة.');
+                        }
                       }}
                       aria-label={`حذف ${d.title}`}
                       className="text-slate-400 hover:text-rose-600 p-1"
@@ -318,17 +375,25 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
             onSubmit={async (e) => {
               e.preventDefault();
               if (!linkLabel.trim() || !linkUrl.trim()) return;
-              const r = await apiFetch('/api/ops/growth/invite-links', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ label: linkLabel, url: linkUrl, sourceTag: linkSource }),
-              });
-              if (r.ok) {
-                setLinks((await r.json()).links ?? []);
+              setErrorMsg('');
+              try {
+                const r = await apiFetch('/api/ops/growth/invite-links', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ label: linkLabel, url: linkUrl, sourceTag: linkSource }),
+                });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                  setErrorMsg(data.error || 'تعذر حفظ رابط الدعوة.');
+                  return;
+                }
+                setLinks(data.links ?? []);
                 setLinkLabel('');
                 setLinkUrl('');
                 setLinkSource('');
                 setNotice('تم حفظ رابط الدعوة بنجاح.');
+              } catch {
+                setErrorMsg('تعذر الاتصال بالخادم أثناء حفظ رابط الدعوة.');
               }
             }}
             className="grid grid-cols-2 gap-2 text-xs"
@@ -378,8 +443,18 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/growth/invite-links/${l.id}`, { method: 'DELETE' });
-                        if (r.ok) setLinks((await r.json()).links ?? []);
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/growth/invite-links/${l.id}`, { method: 'DELETE' });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || `تعذر حذف الرابط «${l.label}».`);
+                            return;
+                          }
+                          setLinks(data.links ?? []);
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء حذف رابط الدعوة.');
+                        }
                       }}
                       aria-label={`حذف ${l.label}`}
                       className="p-1.5 text-slate-400 hover:text-rose-600"
@@ -403,16 +478,24 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
             onSubmit={async (e) => {
               e.preventDefault();
               if (!fwdSource.trim() || !fwdTarget.trim()) return;
-              const r = await apiFetch('/api/ops/publishing/forwarders', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ sourcePeer: fwdSource, targetPeer: fwdTarget, mode: fwdMode }),
-              });
-              if (r.ok) {
-                setForwarders((await r.json()).forwarders ?? []);
+              setErrorMsg('');
+              try {
+                const r = await apiFetch('/api/ops/publishing/forwarders', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ sourcePeer: fwdSource, targetPeer: fwdTarget, mode: fwdMode }),
+                });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                  setErrorMsg(data.error || 'تعذر حفظ قاعدة إعادة النشر.');
+                  return;
+                }
+                setForwarders(data.forwarders ?? []);
                 setFwdSource('');
                 setFwdTarget('');
                 setNotice('تم حفظ قاعدة إعادة النشر.');
+              } catch {
+                setErrorMsg('تعذر الاتصال بالخادم أثناء حفظ قاعدة إعادة النشر.');
               }
             }}
             className="grid grid-cols-3 gap-2 text-xs"
@@ -447,20 +530,23 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                 const aid = liveAccountId || connectedAccounts[0]?.id;
                 if (!aid) return;
                 setLivePassBusy(true);
+                setErrorMsg('');
                 try {
                   const r = await apiFetch('/api/ops/publishing/forwarders/run-once', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ accountId: aid, messagesPerSource: 3, kind: 'both' }),
                   });
-                  const d = await r.json();
+                  const d = await r.json().catch(() => ({}));
                   if (!r.ok) {
-                    setNotice(d.error || 'تعذر تشغيل الجولة الحية.');
+                    setErrorMsg(d.error || 'تعذر تشغيل الجولة الحية.');
                   } else {
                     setNotice(
                       `نتيجة الجولة الحية (MTProto): تحويل ${d.forwarded ?? 0} · اعتراض ${d.intercepted ?? 0} · أخطاء ${Array.isArray(d.errors) ? d.errors.length : 0}`
                     );
                   }
+                } catch {
+                  setErrorMsg('تعذر الاتصال بالخادم أثناء تشغيل الجولة الحية.');
                 } finally {
                   setLivePassBusy(false);
                 }
@@ -484,12 +570,22 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/publishing/forwarders/${f.id}/toggle`, {
-                          method: 'PATCH',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ enabled: !f.enabled }),
-                        });
-                        if (r.ok) setForwarders((await r.json()).forwarders ?? []);
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/publishing/forwarders/${f.id}/toggle`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ enabled: !f.enabled }),
+                          });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || 'تعذر تبديل حالة قاعدة الإعادة.');
+                            return;
+                          }
+                          setForwarders(data.forwarders ?? []);
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء تحديث قاعدة الإعادة.');
+                        }
                       }}
                       aria-label={f.enabled ? 'إيقاف القاعدة' : 'تفعيل القاعدة'}
                       className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
@@ -501,8 +597,18 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/publishing/forwarders/${f.id}`, { method: 'DELETE' });
-                        if (r.ok) setForwarders((await r.json()).forwarders ?? []);
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/publishing/forwarders/${f.id}`, { method: 'DELETE' });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || 'تعذر حذف قاعدة الإعادة.');
+                            return;
+                          }
+                          setForwarders(data.forwarders ?? []);
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء حذف قاعدة الإعادة.');
+                        }
                       }}
                       aria-label="حذف قاعدة إعادة"
                       className="text-slate-400 hover:text-rose-600 p-1"
@@ -561,24 +667,32 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
             onSubmit={async (e) => {
               e.preventDefault();
               if (!intSource.trim()) return;
-              const r = await apiFetch('/api/ops/publishing/interceptors', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  sourcePeer: intSource,
-                  keywordsCsv: intKeywords,
-                  excludeCsv: intExclude,
-                  action: intAction,
-                  targetPeer: intTarget,
-                }),
-              });
-              if (r.ok) {
-                setInterceptors((await r.json()).interceptors ?? []);
+              setErrorMsg('');
+              try {
+                const r = await apiFetch('/api/ops/publishing/interceptors', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    sourcePeer: intSource,
+                    keywordsCsv: intKeywords,
+                    excludeCsv: intExclude,
+                    action: intAction,
+                    targetPeer: intTarget,
+                  }),
+                });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                  setErrorMsg(data.error || 'تعذر حفظ قاعدة الاعتراض.');
+                  return;
+                }
+                setInterceptors(data.interceptors ?? []);
                 setIntSource('');
                 setIntKeywords('');
                 setIntExclude('');
                 setIntTarget('');
                 setNotice('تم حفظ قاعدة الاعتراض بنجاح.');
+              } catch {
+                setErrorMsg('تعذر الاتصال بالخادم أثناء حفظ قاعدة الاعتراض.');
               }
             }}
             className="grid grid-cols-2 gap-2 text-xs"
@@ -613,12 +727,22 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/publishing/interceptors/${rule.id}/toggle`, {
-                          method: 'PATCH',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ enabled: !rule.enabled }),
-                        });
-                        if (r.ok) setInterceptors((await r.json()).interceptors ?? []);
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/publishing/interceptors/${rule.id}/toggle`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ enabled: !rule.enabled }),
+                          });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || 'تعذر تبديل حالة قاعدة الاعتراض.');
+                            return;
+                          }
+                          setInterceptors(data.interceptors ?? []);
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء تحديث قاعدة الاعتراض.');
+                        }
                       }}
                       className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                         rule.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
@@ -629,8 +753,18 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/publishing/interceptors/${rule.id}`, { method: 'DELETE' });
-                        if (r.ok) setInterceptors((await r.json()).interceptors ?? []);
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/publishing/interceptors/${rule.id}`, { method: 'DELETE' });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || 'تعذر حذف قاعدة الاعتراض.');
+                            return;
+                          }
+                          setInterceptors(data.interceptors ?? []);
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء حذف قاعدة الاعتراض.');
+                        }
                       }}
                       aria-label="حذف قاعدة اعتراض"
                       className="text-slate-400 hover:text-rose-600 p-1"
@@ -654,21 +788,28 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
             onSubmit={async (e) => {
               e.preventDefault();
               if (!repHandle.trim()) return;
-              const r = await apiFetch('/api/ops/engagement/reputation', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  channelHandle: repHandle,
-                  deletedCount: repDeleted,
-                  autoBlacklistThreshold: Math.max(1, repThreshold),
-                }),
-              });
-              if (r.ok) {
-                const data = await r.json();
+              setErrorMsg('');
+              try {
+                const r = await apiFetch('/api/ops/engagement/reputation', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    channelHandle: repHandle,
+                    deletedCount: repDeleted,
+                    autoBlacklistThreshold: Math.max(1, repThreshold),
+                  }),
+                });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                  setErrorMsg(data.error || 'تعذر تسجيل القناة في سجل السمعة.');
+                  return;
+                }
                 setReputation(data.channels ?? []);
                 setRepHandle('');
                 setRepDeleted(0);
                 setNotice(data.autoBlacklisted ? 'تجاوزت القناة عتبة الحذف وأُضيفت تلقائياً للقائمة السوداء.' : 'تم تسجيل القناة في سجل السمعة.');
+              } catch {
+                setErrorMsg('تعذر الاتصال بالخادم أثناء تسجيل القناة.');
               }
             }}
             className="grid grid-cols-4 gap-2 text-xs"
@@ -694,12 +835,22 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/engagement/reputation/${c.id}/bump`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ posted: 1 }),
-                        });
-                        if (r.ok) setReputation((await r.json()).channels ?? []);
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/engagement/reputation/${c.id}/bump`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ posted: 1 }),
+                          });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || 'تعذر تحديث عداد المنشورات.');
+                            return;
+                          }
+                          setReputation(data.channels ?? []);
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء تحديث العداد.');
+                        }
                       }}
                       className="px-2 py-0.5 rounded border border-slate-200 text-[11px] text-slate-700 hover:bg-slate-50"
                     >
@@ -708,17 +859,24 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/engagement/reputation/${c.id}/bump`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ deleted: 1 }),
-                        });
-                        if (r.ok) {
-                          const data = await r.json();
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/engagement/reputation/${c.id}/bump`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ deleted: 1 }),
+                          });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || 'تعذر تحديث عداد المحذوفات.');
+                            return;
+                          }
                           setReputation(data.channels ?? []);
                           if (data.autoBlacklisted) {
                             setNotice(`تم إدراج ${data.channelHandle} تلقائياً في القائمة السوداء لتجاوز عتبة الحذف.`);
                           }
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء تحديث العداد.');
                         }
                       }}
                       className="px-2 py-0.5 rounded border border-rose-200 bg-rose-50 text-[11px] text-rose-700 hover:bg-rose-100"
@@ -728,8 +886,18 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     <button
                       type="button"
                       onClick={async () => {
-                        const r = await apiFetch(`/api/ops/engagement/reputation/${c.id}`, { method: 'DELETE' });
-                        if (r.ok) setReputation((await r.json()).channels ?? []);
+                        setErrorMsg('');
+                        try {
+                          const r = await apiFetch(`/api/ops/engagement/reputation/${c.id}`, { method: 'DELETE' });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok) {
+                            setErrorMsg(data.error || `تعذر حذف القناة «${c.channel_handle}».`);
+                            return;
+                          }
+                          setReputation(data.channels ?? []);
+                        } catch {
+                          setErrorMsg('تعذر الاتصال بالخادم أثناء حذف القناة.');
+                        }
                       }}
                       aria-label={`حذف ${c.channel_handle}`}
                       className="text-slate-400 hover:text-rose-600 p-1"
@@ -776,19 +944,27 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
             onSubmit={async (e) => {
               e.preventDefault();
               if (!jrName.trim()) return;
-              const r = await apiFetch('/api/ops/growth/join-requests', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  applicantName: jrName,
-                  applicantUsername: jrUsername,
-                  hasAvatar: jrHasAvatar,
-                }),
-              });
-              if (r.ok) {
-                setRequests((await r.json()).requests ?? []);
+              setErrorMsg('');
+              try {
+                const r = await apiFetch('/api/ops/growth/join-requests', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    applicantName: jrName,
+                    applicantUsername: jrUsername,
+                    hasAvatar: jrHasAvatar,
+                  }),
+                });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                  setErrorMsg(data.error || 'تعذر إضافة طلب الانضمام.');
+                  return;
+                }
+                setRequests(data.requests ?? []);
                 setJrName('');
                 setJrUsername('');
+              } catch {
+                setErrorMsg('تعذر الاتصال بالخادم أثناء إضافة طلب الانضمام.');
               }
             }}
             className="grid grid-cols-2 gap-2 text-xs"
@@ -828,19 +1004,26 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                     .split(',')
                     .map((w) => w.trim())
                     .filter(Boolean);
-                  const r = await apiFetch('/api/ops/growth/join-requests/auto-process', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      requireAvatar: jrRequireAvatar,
-                      requireUsername: jrRequireUsername,
-                      blockedWords: words,
-                    }),
-                  });
-                  if (r.ok) {
-                    const data = await r.json();
+                  setErrorMsg('');
+                  try {
+                    const r = await apiFetch('/api/ops/growth/join-requests/auto-process', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        requireAvatar: jrRequireAvatar,
+                        requireUsername: jrRequireUsername,
+                        blockedWords: words,
+                      }),
+                    });
+                    const data = await r.json().catch(() => ({}));
+                    if (!r.ok) {
+                      setErrorMsg(data.error || 'تعذر تشغيل المعالجة التلقائية للطلبات.');
+                      return;
+                    }
                     setRequests(data.requests ?? []);
                     setNotice(`المعالجة التلقائية: فُحص ${data.processed} طلب (قُبل ${data.approved} · رُفض ${data.rejected}).`);
+                  } catch {
+                    setErrorMsg('تعذر الاتصال بالخادم أثناء المعالجة التلقائية.');
                   }
                 }}
                 className="h-8 px-3 rounded-lg bg-sky-600 text-white font-semibold hover:bg-sky-700"
@@ -887,6 +1070,7 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                   disabled={liveJrBusy || botTokens.length === 0 || !liveChatId.trim() || !liveUserId.trim()}
                   onClick={async () => {
                     setLiveJrBusy(true);
+                    setErrorMsg('');
                     try {
                       const r = await apiFetch('/api/ops/growth/join-requests/live-decide', {
                         method: 'POST',
@@ -898,8 +1082,14 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                           approve,
                         }),
                       });
-                      const d = await r.json();
-                      setNotice(r.ok ? `تم ${approve ? 'قبول' : 'رفض'} طلب الانضمام عبر تيليغرام.` : d.error || 'تعذر تنفيذ القرار.');
+                      const d = await r.json().catch(() => ({}));
+                      if (r.ok) {
+                        setNotice(`تم ${approve ? 'قبول' : 'رفض'} طلب الانضمام عبر تيليغرام.`);
+                      } else {
+                        setErrorMsg(d.error || 'تعذر تنفيذ القرار.');
+                      }
+                    } catch {
+                      setErrorMsg('تعذر الاتصال بالخادم أثناء تنفيذ القرار الحي.');
                     } finally {
                       setLiveJrBusy(false);
                     }
@@ -935,12 +1125,22 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                         type="button"
                         aria-label="قبول"
                         onClick={async () => {
-                          const r = await apiFetch(`/api/ops/growth/join-requests/${req.id}/decide`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ status: 'approved' }),
-                          });
-                          if (r.ok) setRequests((await r.json()).requests ?? []);
+                          setErrorMsg('');
+                          try {
+                            const r = await apiFetch(`/api/ops/growth/join-requests/${req.id}/decide`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ status: 'approved' }),
+                            });
+                            const data = await r.json().catch(() => ({}));
+                            if (!r.ok) {
+                              setErrorMsg(data.error || 'تعذر قبول طلب الانضمام.');
+                              return;
+                            }
+                            setRequests(data.requests ?? []);
+                          } catch {
+                            setErrorMsg('تعذر الاتصال بالخادم أثناء قبول الطلب.');
+                          }
                         }}
                         className="text-emerald-600 hover:bg-emerald-50 p-1 rounded"
                       >
@@ -950,12 +1150,22 @@ export const GrowthHubExtensionsPanel: React.FC<GrowthHubExtensionsPanelProps> =
                         type="button"
                         aria-label="رفض"
                         onClick={async () => {
-                          const r = await apiFetch(`/api/ops/growth/join-requests/${req.id}/decide`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ status: 'rejected' }),
-                          });
-                          if (r.ok) setRequests((await r.json()).requests ?? []);
+                          setErrorMsg('');
+                          try {
+                            const r = await apiFetch(`/api/ops/growth/join-requests/${req.id}/decide`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ status: 'rejected' }),
+                            });
+                            const data = await r.json().catch(() => ({}));
+                            if (!r.ok) {
+                              setErrorMsg(data.error || 'تعذر رفض طلب الانضمام.');
+                              return;
+                            }
+                            setRequests(data.requests ?? []);
+                          } catch {
+                            setErrorMsg('تعذر الاتصال بالخادم أثناء رفض الطلب.');
+                          }
                         }}
                         className="text-rose-600 hover:bg-rose-50 p-1 rounded"
                       >

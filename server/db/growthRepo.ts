@@ -305,12 +305,13 @@ export function createGrowthRepository({ db, getCurrentWorkspaceId, notifyStateC
       `UPDATE growth_target_outcomes
        SET retained_day1 = COALESCE(?, retained_day1),
            retained_day7 = COALESCE(?, retained_day7),
-           left_at = ?,
+           left_at = CASE WHEN ? = 1 THEN ? ELSE left_at END,
            reported_flag = COALESCE(?, reported_flag)
        WHERE id = ? AND workspace_id = ?`
     ).run(
       patch.retainedDay1 === undefined ? null : patch.retainedDay1 ? 1 : 0,
       patch.retainedDay7 === undefined ? null : patch.retainedDay7 ? 1 : 0,
+      patch.leftAt === undefined ? 0 : 1,
       patch.leftAt ?? null,
       patch.reportedFlag === undefined ? null : patch.reportedFlag ? 1 : 0,
       id,

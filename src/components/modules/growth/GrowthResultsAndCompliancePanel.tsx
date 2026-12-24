@@ -49,10 +49,42 @@ export const GrowthResultsPanel: React.FC = () => {
   };
   useEffect(() => { void load(); }, []);
 
+  const [updatingOutcomeId, setUpdatingOutcomeId] = useState<string | null>(null);
+
   const sendFeedback = async () => {
-    const r = await apiFetch('/api/growth-hub/outcomes/feedback-suppression', { method: 'POST' });
-    const d = await r.json().catch(() => ({}));
-    setNotice(r.ok ? `تم إرسال ${d.sentToSuppression} سجل مرفوض/منسحب إلى قائمة عدم الإضافة (جودة البيانات).` : d.error || 'تعذر الإرسال.');
+    try {
+      const r = await apiFetch('/api/growth-hub/outcomes/feedback-suppression', { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      setNotice(r.ok ? `تم إرسال ${d.sentToSuppression} سجل مرفوض/منسحب إلى قائمة عدم الإضافة (جودة البيانات).` : d.error || 'تعذر الإرسال.');
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء إرسال التغذية الراجعة.');
+    }
+  };
+
+  const updateRetention = async (
+    id: string,
+    patch: { retainedDay1?: boolean; retainedDay7?: boolean; leftAt?: string | null; reportedFlag?: boolean }
+  ) => {
+    setUpdatingOutcomeId(id);
+    setNotice('');
+    try {
+      const r = await apiFetch(`/api/growth-hub/outcomes/${encodeURIComponent(id)}/retention`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setNotice(d.error || 'تعذر تحديث حالة الاحتفاظ أو المتابعة.');
+        return;
+      }
+      await load();
+      setNotice('تم تحديث حالة الاحتفاظ وإعادة حساب مؤشرات D1/D7 والتسرب.');
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء تحديث حالة الاحتفاظ.');
+    } finally {
+      setUpdatingOutcomeId(null);
+    }
   };
 
   return (
@@ -110,22 +142,79 @@ export const GrowthResultsPanel: React.FC = () => {
                 <th className="py-2 px-3">الحساب المنفّذ</th>
                 <th className="py-2 px-3">المصدر</th>
                 <th className="py-2 px-3">الحالة</th>
+                <th className="py-2 px-3">الاحتفاظ والمتابعة</th>
                 <th className="py-2 px-3">رمز الخطأ / السبب</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {outcomes.length === 0 ? (
-                <tr><td colSpan={6} className="p-6 text-center text-slate-500">لا توجد نتائج دعوة مسجلة بعد.</td></tr>
-              ) : outcomes.map((o) => (
-                <tr key={String(o.id)}>
+                <tr><td colSpan={7} className="p-6 text-center text-slate-500">لا توجد نتائج دعوة مسجلة بعد.</td></tr>
+              ) : outcomes.map((o) => {
+                const id = String(o.id);
+                const d1 = Boolean(o.retained_day1);
+                const d7 = Boolean(o.retained_day7);
+                const left = Boolean(o.left_at);
+                const reported = Boolean(o.reported_flag);
+                const busyRow = updatingOutcomeId === id;
+                return (
+                <tr key={id}>
                   <td className="py-2 px-3 font-medium">{String(o.target_name || o.target_handle || '-')}</td>
                   <td className="py-2 px-3 font-mono-tabular">{String(o.destination_handle || '-')}</td>
                   <td className="py-2 px-3 font-mono-tabular">{String(o.account_phone || '-')}</td>
                   <td className="py-2 px-3">{String(o.source_list || 'عام')}</td>
                   <td className="py-2 px-3 font-semibold">{String(o.status)}</td>
+                  <td className="py-2 px-3">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={busyRow}
+                        onClick={() => void updateRetention(id, { retainedDay1: !d1 })}
+                        aria-label={`احتفاظ D1 لـ ${String(o.target_name || o.target_handle || id)}`}
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold disabled:opacity-50 ${
+                          d1 ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        D1
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyRow}
+                        onClick={() => void updateRetention(id, { retainedDay7: !d7 })}
+                        aria-label={`احتفاظ D7 لـ ${String(o.target_name || o.target_handle || id)}`}
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold disabled:opacity-50 ${
+                          d7 ? 'bg-sky-50 border-sky-300 text-sky-800' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        D7
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyRow}
+                        onClick={() => void updateRetention(id, { leftAt: left ? null : new Date().toISOString() })}
+                        aria-label={`حالة الانسحاب لـ ${String(o.target_name || o.target_handle || id)}`}
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold disabled:opacity-50 ${
+                          left ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        {left ? 'منسحب' : 'انسحاب؟'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyRow}
+                        onClick={() => void updateRetention(id, { reportedFlag: !reported })}
+                        aria-label={`إشارة بلاغ لـ ${String(o.target_name || o.target_handle || id)}`}
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold disabled:opacity-50 ${
+                          reported ? 'bg-rose-50 border-rose-300 text-rose-800' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        بلاغ
+                      </button>
+                    </div>
+                  </td>
                   <td className="py-2 px-3 text-slate-600">{o.error_code ? `${o.error_code}: ` : ''}{String(o.reason_ar || '')}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -312,42 +401,58 @@ export const GrowthOnboardingAndCompliancePanel: React.FC = () => {
   }, []);
 
   const save = async () => {
-    const r = await apiFetch('/api/growth-hub/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
-    const d = await r.json().catch(() => ({}));
-    setNotice(r.ok ? 'تم حفظ إعدادات استقبال الأعضاء والامتثال.' : (d.error || 'تعذر الحفظ.'));
+    try {
+      const r = await apiFetch('/api/growth-hub/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
+      const d = await r.json().catch(() => ({}));
+      setNotice(r.ok ? 'تم حفظ إعدادات استقبال الأعضاء والامتثال.' : (d.error || 'تعذر الحفظ.'));
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء حفظ الإعدادات.');
+    }
   };
 
   const addSup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSup.trim()) return;
-    const r = await apiFetch('/api/growth-hub/suppression', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ matchValue: newSup.trim(), scope: newScope, reason: newReason }),
-    });
-    if (r.ok) {
-      const data = await r.json();
+    try {
+      const r = await apiFetch('/api/growth-hub/suppression', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ matchValue: newSup.trim(), scope: newScope, reason: newReason }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setNotice(data.error || 'تعذرت الإضافة إلى القائمة السوداء الموحدة.');
+        return;
+      }
       setSuppression(data.entries ?? []);
       setReasonCounts(data.reasonCounts ?? {});
       setNewSup('');
       setNotice('تمت الإضافة إلى القائمة السوداء الموحدة.');
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء الإضافة إلى القائمة السوداء.');
     }
   };
 
   const runBulkImport = async () => {
     if (!bulkText.trim()) return;
-    const r = await apiFetch('/api/growth-hub/suppression/import', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: bulkText, scope: newScope, reason: newReason }),
-    });
-    if (r.ok) {
-      const data = await r.json();
+    try {
+      const r = await apiFetch('/api/growth-hub/suppression/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: bulkText, scope: newScope, reason: newReason }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setNotice(data.error || 'تعذر استيراد السجلات إلى القائمة السوداء.');
+        return;
+      }
       setSuppression(data.entries ?? []);
       setReasonCounts(data.reasonCounts ?? {});
       setBulkText('');
       setBulkOpen(false);
       setNotice(`تم استيراد ${data.imported ?? 0} سجل إلى القائمة السوداء الموحدة.`);
+    } catch {
+      setNotice('تعذر الاتصال بالخادم أثناء الاستيراد الجماعي.');
     }
   };
 
@@ -538,18 +643,22 @@ export const GrowthOnboardingAndCompliancePanel: React.FC = () => {
                           aria-label={`نطاق ${s.match_value}`}
                           value={s.scope === 'adder' ? 'adder_only' : (s.scope || 'adder_only')}
                           onChange={async (e) => {
-                            const r = await apiFetch(`/api/growth-hub/suppression/${s.id}`, {
-                              method: 'PUT',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ scope: e.target.value }),
-                            });
-                            const data = await r.json().catch(() => ({}));
-                            if (r.ok) {
-                              setSuppression(data.entries ?? []);
-                              setReasonCounts(data.reasonCounts ?? {});
-                              setNotice(`تم تحديث نطاق المنع لـ ${s.match_value}.`);
-                            } else {
-                              setNotice(data.error || 'تعذر تحديث النطاق.');
+                            try {
+                              const r = await apiFetch(`/api/growth-hub/suppression/${s.id}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ scope: e.target.value }),
+                              });
+                              const data = await r.json().catch(() => ({}));
+                              if (r.ok) {
+                                setSuppression(data.entries ?? []);
+                                setReasonCounts(data.reasonCounts ?? {});
+                                setNotice(`تم تحديث نطاق المنع لـ ${s.match_value}.`);
+                              } else {
+                                setNotice(data.error || 'تعذر تحديث النطاق.');
+                              }
+                            } catch {
+                              setNotice('تعذر الاتصال بالخادم أثناء تحديث النطاق.');
                             }
                           }}
                           className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold bg-white ${
@@ -583,15 +692,20 @@ export const GrowthOnboardingAndCompliancePanel: React.FC = () => {
                               type="button"
                               aria-label={`حذف ${s.match_value}`}
                               onClick={async () => {
-                                const r = await apiFetch(`/api/growth-hub/suppression/${s.id}`, { method: 'DELETE' });
-                                const data = await r.json().catch(() => ({}));
-                                if (r.ok) {
-                                  setSuppression(data.entries ?? []);
-                                  setReasonCounts(data.reasonCounts ?? {});
-                                  setConfirmDeleteId(null);
-                                  setNotice(`تم حذف ${s.match_value} من القائمة.`);
-                                } else {
-                                  setNotice(data.error || 'تعذر الحذف (حذف القيد الشامل متاح للمالك والمدير فقط).');
+                                try {
+                                  const r = await apiFetch(`/api/growth-hub/suppression/${s.id}`, { method: 'DELETE' });
+                                  const data = await r.json().catch(() => ({}));
+                                  if (r.ok) {
+                                    setSuppression(data.entries ?? []);
+                                    setReasonCounts(data.reasonCounts ?? {});
+                                    setConfirmDeleteId(null);
+                                    setNotice(`تم حذف ${s.match_value} من القائمة.`);
+                                  } else {
+                                    setNotice(data.error || 'تعذر الحذف (حذف القيد الشامل متاح للمالك والمدير فقط).');
+                                    setConfirmDeleteId(null);
+                                  }
+                                } catch {
+                                  setNotice('تعذر الاتصال بالخادم أثناء حذف القيد.');
                                   setConfirmDeleteId(null);
                                 }
                               }}

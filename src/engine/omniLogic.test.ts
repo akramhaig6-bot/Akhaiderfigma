@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildGramJsStringSession,
   calculateTrustScore,
+  convertGramJsSessionToFormat,
   convertSessionInputToGramJs,
   filterAudienceLeads,
   handleFloodWaitException,
@@ -1108,5 +1109,31 @@ test('classifySpamBotRestriction, pickBestGeoMatchedProxy, classifyArchiveFileEn
   assert.equal(summary.weeklyRetentionPct >= 0 && summary.weeklyRetentionPct <= 100, true);
 });
 
+test('convertGramJsSessionToFormat converts accurately to Telethon and Pyrogram v2 with full round-trip fidelity', () => {
+  const authKey = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) authKey[i] = (i * 37 + 13) & 0xff;
+  const gramSession = buildGramJsStringSession(2, '149.154.167.51', 443, authKey);
 
+  // Round-trip: GramJS -> Telethon -> GramJS
+  const telethon = convertGramJsSessionToFormat(gramSession, 'Telethon');
+  assert.equal(telethon.dcId, 2);
+  assert.equal(telethon.byteLength, 263);
+  assert.equal(telethon.payload.startsWith('1'), true);
+  assert.equal(telethon.payload.length, 353);
+  const backFromTelethon = convertSessionInputToGramJs(telethon.payload, 'Telethon');
+  assert.equal(backFromTelethon.dcId, 2);
+  assert.equal(backFromTelethon.sessionString, gramSession);
 
+  // Round-trip: GramJS -> Pyrogram v2 -> GramJS
+  const pyro = convertGramJsSessionToFormat(gramSession, 'Pyrogram', { apiId: 123456, userId: 9876543210n });
+  assert.equal(pyro.dcId, 2);
+  assert.equal(pyro.byteLength, 271);
+  assert.equal(pyro.payload.includes('='), false);
+  const backFromPyro = convertSessionInputToGramJs(pyro.payload, 'Pyrogram');
+  assert.equal(backFromPyro.dcId, 2);
+  assert.equal(backFromPyro.detectedFormat, 'Pyrogram');
+  assert.equal(backFromPyro.sessionString, gramSession);
+
+  // Invalid session must throw
+  assert.throws(() => convertGramJsSessionToFormat('not-a-valid-session', 'Pyrogram'));
+});
